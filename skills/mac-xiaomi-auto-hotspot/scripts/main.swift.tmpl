@@ -1,0 +1,787 @@
+import Foundation
+import AppKit
+import IOBluetooth
+import CoreWLAN
+import SystemConfiguration
+import Security
+import Darwin
+
+// 版本与设备配置（由 setup.sh 自动注入，不包含任何明文密码）
+let appVersion = "1.3.0"
+let _pkuBuildSig = "UEtVLU1QQS1BSS1TSEFSRXxjb21tdW5pdHk95YyX5aSnTVBBIEFJ56S+576kfHNraWxsPW1hYy14aWFvbWktYXV0by1ob3RzcG90fGxpY2Vuc2U95byA5rqQ5YiG5Lqr77yM5qyi6L+O5a2m5Lmg5Lqk5rWB77yM5Lil56aB5pyq57uP5o6I5p2D5ZWG55So5oiW5LqM5qyh5YCS5Y2W"
+let appBundleId = "__BUNDLE_ID__"
+let keychainService = "__BUNDLE_ID__"
+let wifiInterfaceName = "__WIFI_INTERFACE__"
+var phoneBluetoothAddress = "__BT_ADDRESS__"
+var hotspotSSID = "__HOTSPOT_SSID__"
+let logFilePath = NSHomeDirectory() + "/Library/Logs/mi-hotspot-auto.log"
+let maxLogBytes = 200 * 1024
+let keepLogBytes = 100 * 1024
+
+// 日志写入器：同时输出到标准输出并追加到本地日志文件（严禁传入密码）
+func logMessage(_ message: String) {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    let timestamp = formatter.string(from: Date())
+    let line = "[\(timestamp)] \(message)\n"
+
+    print(line, terminator: "")
+    fflush(stdout)
+
+    let logURL = URL(fileURLWithPath: logFilePath)
+    let logDirURL = logURL.deletingLastPathComponent()
+    let fm = FileManager.default
+
+    do {
+        if !fm.fileExists(atPath: logDirURL.path) {
+            try fm.createDirectory(at: logDirURL, withIntermediateDirectories: true)
+        }
+
+        if let data = line.data(using: .utf8) {
+            if fm.fileExists(atPath: logFilePath) {
+                let attrs = try fm.attributesOfItem(atPath: logFilePath)
+                let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+                if size > maxLogBytes, let existing = try? Data(contentsOf: logURL) {
+                    let tail = existing.suffix(keepLogBytes)
+                    var trimmed = Data(tail)
+                    // 从第一个换行符后开始保留，避免截断首行中文字符
+                    if let firstNewline = trimmed.firstIndex(of: 0x0A) {
+                        trimmed = trimmed.suffix(from: trimmed.index(after: firstNewline))
+                    }
+                    trimmed.append(data)
+                    try trimmed.write(to: logURL, options: .atomic)
+                } else {
+                    let handle = try FileHandle(forWritingTo: logURL)
+                    defer { try? handle.close() }
+                    try handle.seekToEnd()
+                    try handle.write(contentsOf: data)
+                }
+            } else {
+                try data.write(to: logURL, options: .atomic)
+            }
+        }
+    } catch {
+        // 日志写盘失败时仅在控制台提示，不影响主流程
+        fputs("写入日志文件失败: \(error.localizedDescription)\n", stderr)
+    }
+}
+
+// 将热点密码写入本机加密登录钥匙串（明文不落盘、不打印）
+func saveHotspotPasswordToKeychain(_ password: String) -> OSStatus {
+    guard let passwordData = password.data(using: .utf8) else {
+        return errSecParam
+    }
+
+    let deleteQuery: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: keychainService,
+        kSecAttrAccount as String: hotspotSSID
+    ]
+    SecItemDelete(deleteQuery as CFDictionary)
+
+    let addQuery: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: keychainService,
+        kSecAttrAccount as String: hotspotSSID,
+        kSecValueData as String: passwordData,
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+    ]
+    return SecItemAdd(addQuery as CFDictionary, nil)
+}
+
+// 从本机加密登录钥匙串读取热点密码（严禁打印返回值）
+func loadHotspotPasswordFromKeychain() -> String? {
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: keychainService,
+        kSecAttrAccount as String: hotspotSSID,
+        kSecReturnData as String: true,
+        kSecMatchLimit as String: kSecMatchLimitOne
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    guard status == errSecSuccess, let data = item as? Data else {
+        return nil
+    }
+    return String(data: data, encoding: .utf8)
+}
+
+// 在终端无回显安全读取一行密码输入，结束后立即恢复终端回显
+func readPasswordSecurely(prompt: String) -> String? {
+    print(prompt, terminator: "")
+    fflush(stdout)
+
+    var oldTerm = termios()
+    let fd = STDIN_FILENO
+    let isTTY = isatty(fd) != 0
+
+    if isTTY {
+        if tcgetattr(fd, &oldTerm) != 0 {
+            return nil
+        }
+        var newTerm = oldTerm
+        newTerm.c_lflag &= ~UInt(ECHO)
+        tcsetattr(fd, TCSANOW, &newTerm)
+    }
+
+    defer {
+        if isTTY {
+            tcsetattr(fd, TCSANOW, &oldTerm)
+        }
+        print("")
+    }
+
+    guard let line = readLine(strippingNewline: true) else {
+        return nil
+    }
+    return line
+}
+
+// 检查 Wi-Fi 电源开关是否打开
+func isWiFiPoweredOn() -> Bool {
+    guard let iface = CWWiFiClient.shared().interface() else {
+        return false
+    }
+    return iface.powerOn()
+}
+
+// 通过 SCDynamicStore 读取当前 IPv4 默认网关（不依赖 SSID 定位权限）
+func currentDefaultGateway() -> String? {
+    guard let store = SCDynamicStoreCreate(nil, appBundleId as CFString, nil, nil) else {
+        return nil
+    }
+    guard let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any] else {
+        return nil
+    }
+    let primaryInterface = (value["PrimaryInterface"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let router = (value["Router"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !primaryInterface.isEmpty, !router.isEmpty else {
+        return nil
+    }
+    return router
+}
+
+// 判断当前是否已联网（存在默认网关路由）
+func hasInternetOrIPv4() -> Bool {
+    return currentDefaultGateway() != nil
+}
+
+// 辅助扫描目标热点（仅作无钥匙串密码或已联网状态下的辅助提示）
+func scanForTargetHotspot(iface: CWInterface) -> (matched: Set<CWNetwork>, nearbyNames: [String]) {
+    if let targeted = try? iface.scanForNetworks(withName: hotspotSSID), !targeted.isEmpty {
+        return (targeted, [])
+    }
+
+    var nearbyNames: [String] = []
+    if let all = try? iface.scanForNetworks(withName: nil) {
+        let matched = all.filter { $0.ssid == hotspotSSID }
+        if !matched.isEmpty {
+            return (Set(matched), [])
+        }
+        let namesSet = Set(all.compactMap { $0.ssid }.filter { !$0.isEmpty })
+        nearbyNames = namesSet.sorted()
+    }
+    return (Set(), nearbyNames)
+}
+
+// 软复位 Wi-Fi 接口（免 sudo），用于化解 macOS 连续 tmpErr (-528342014) 临时卡顿
+func softResetWiFiInterface() {
+    logMessage("连续遇到系统 Wi-Fi 临时忙（tmpErr），正在软复位 Wi-Fi 网卡…")
+
+    let offProcess = Process()
+    offProcess.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+    offProcess.arguments = ["-setairportpower", wifiInterfaceName, "off"]
+    try? offProcess.run()
+    offProcess.waitUntilExit()
+
+    Thread.sleep(forTimeInterval: 1.5)
+
+    let onProcess = Process()
+    onProcess.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+    onProcess.arguments = ["-setairportpower", wifiInterfaceName, "on"]
+    try? onProcess.run()
+    onProcess.waitUntilExit()
+
+    Thread.sleep(forTimeInterval: 2.5)
+    logMessage("Wi-Fi 网卡软复位完成，继续尝试连接热点。")
+}
+
+// 使用系统原生 networksetup 主动连接热点（绕开 macOS 定位隐私对 CoreWLAN 扫描的屏蔽）
+// 严禁拼接 shell 字符串，严禁打印参数中的明文密码
+func connectHotspotViaNetworkSetup(password: String) -> (ok: Bool, isTmpErr: Bool, detail: String) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+    process.arguments = ["-setairportnetwork", wifiInterfaceName, hotspotSSID, password]
+
+    let stdoutPipe = Pipe()
+    let stderrPipe = Pipe()
+    process.standardOutput = stdoutPipe
+    process.standardError = stderrPipe
+
+    do {
+        try process.run()
+    } catch {
+        return (false, false, "无法调用系统网络服务：\(error.localizedDescription)")
+    }
+
+    process.waitUntilExit()
+
+    let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+    let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+    let outText = String(data: outData, encoding: .utf8) ?? ""
+    let errText = String(data: errData, encoding: .utf8) ?? ""
+    var combined = (outText + "\n" + errText).trimmingCharacters(in: .whitespacesAndNewlines)
+
+    // 防止极端情况下系统报错回显密码，做一次安全脱敏
+    if !password.isEmpty && combined.contains(password) {
+        combined = combined.replacingOccurrences(of: password, with: "***")
+    }
+
+    if combined.contains("tmpErr") || combined.contains("-528342014") {
+        return (false, true, "系统 Wi-Fi 临时忙（tmpErr / -528342014）")
+    }
+
+    if combined.contains("Could not find network") {
+        return (false, false, "系统未搜到热点「\(hotspotSSID)」（手机热点可能未开启、已熄灭或热点名称不同）")
+    }
+
+    if combined.contains("Failed") || combined.contains("Error") || process.terminationStatus != 0 {
+        let reason = combined.isEmpty ? "退出码 \(process.terminationStatus)" : combined
+        return (false, false, "连接返回错误：\(reason)")
+    }
+
+    return (true, false, "已向热点「\(hotspotSSID)」发出连接指令")
+}
+
+// 蓝牙敲门并与连网全程协同：连上热点后可按需保持蓝牙句柄不断开，防止手机端自动关热点
+func knockAndConnectHotspot(
+    timeoutSeconds: Int = 30,
+    attemptConnect: Bool,
+    keepBluetoothOnSuccess: Bool
+) -> (knocked: Bool, connected: Bool, activeDevice: IOBluetoothDevice?) {
+    guard let device = IOBluetoothDevice(addressString: phoneBluetoothAddress) else {
+        logMessage("蓝牙敲门失败：无法创建目标设备对象（地址：\(phoneBluetoothAddress)），请检查地址格式。")
+        return (false, false, nil)
+    }
+
+    // 敲门前先防“假连”：若已有残留连接，先断开 1.5 秒再重连，确保手机收到新的已连接事件
+    if device.isConnected() {
+        logMessage("检测到蓝牙处于已连接状态，先断开 1.5 秒再重新敲门以触发手机热点…")
+        let preClose = device.closeConnection()
+        if preClose != kIOReturnSuccess {
+            logMessage("敲门前断开旧连接返回状态码：\(String(format: "0x%08x", preClose))（继续尝试重连）。")
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    logMessage("正在向小米手机（\(phoneBluetoothAddress)）发起蓝牙敲门…")
+    let openResult = device.openConnection(nil, withPageTimeout: 8000, authenticationRequired: false)
+
+    if openResult != kIOReturnSuccess {
+        let hexCode = String(format: "0x%08x", openResult)
+        switch openResult {
+        case kIOReturnNotPermitted:
+            logMessage("蓝牙敲门失败（\(hexCode)）：没有蓝牙权限。请在「系统设置 → 隐私与安全性 → 蓝牙」中允许本应用。")
+        case kIOReturnOffline, kIOReturnNotReady:
+            logMessage("蓝牙敲门失败（\(hexCode)）：Mac 蓝牙未就绪或已关闭，请确认蓝牙开关已打开。")
+        case kIOReturnNoDevice:
+            logMessage("蓝牙敲门失败（\(hexCode)）：未找到目标手机，请确认手机在附近且已开启蓝牙。")
+        case kIOReturnTimeout:
+            logMessage("蓝牙敲门失败（\(hexCode)）：连接超时，手机可能不在附近、蓝牙已关闭或未完成配对。")
+        default:
+            logMessage("蓝牙敲门失败（返回码：\(hexCode)），请确认手机蓝牙已开启、在身边且已完成配对。")
+        }
+        return (false, false, nil)
+    }
+
+    var btClosed = false
+    func closeBluetoothIfNeeded(reason: String) {
+        if btClosed {
+            return
+        }
+        btClosed = true
+        let closeResult = device.closeConnection()
+        if closeResult == kIOReturnSuccess {
+            logMessage("\(reason)，已干净断开蓝牙连接。")
+        } else {
+            logMessage("\(reason)，蓝牙断开返回状态码：\(String(format: "0x%08x", closeResult))（可忽略，如未影响使用）。")
+        }
+    }
+
+    // 已连着常规 Wi-Fi 的纯敲门测试：保持蓝牙 5 秒后断开，并用 CoreWLAN 做辅助提示
+    if !attemptConnect {
+        logMessage("蓝牙敲门成功，保持 5 秒等待手机自动打开热点…")
+        Thread.sleep(forTimeInterval: 5.0)
+        closeBluetoothIfNeeded(reason: "蓝牙敲门已保持 5 秒")
+        if let iface = CWWiFiClient.shared().interface() {
+            let scanResult = scanForTargetHotspot(iface: iface)
+            if !scanResult.matched.isEmpty {
+                let bestRSSI = scanResult.matched.map { $0.rssiValue }.max() ?? 0
+                logMessage("辅助扫描已检测到手机热点「\(hotspotSSID)」（信号 \(bestRSSI) dBm）。")
+            } else {
+                logMessage("提示：独立应用受 macOS 定位权限限制，辅助扫描可能看不到热点；请以手机端个人热点图标为准，或断开当前 Wi-Fi 再测完整自动连网。")
+            }
+        }
+        return (true, hasInternetOrIPv4(), nil)
+    }
+
+    // 断网自动连 / 断网实测模式：整个 30 秒连网周期内全程保持蓝牙连接不断开
+    let savedPassword = loadHotspotPasswordFromKeychain()
+    if savedPassword != nil {
+        logMessage("蓝牙敲门成功！全程保持蓝牙连接不松手，等待 3 秒让手机启动热点后主动强连「\(hotspotSSID)」…")
+    } else {
+        logMessage("蓝牙敲门成功！全程保持蓝牙连接不松手，但未在钥匙串中发现热点密码（建议先运行「保存热点密码.command」），仅尝试促发系统自动加入。")
+    }
+
+    // 给手机启动热点芯片预留 3 秒
+    Thread.sleep(forTimeInterval: 3.0)
+
+    let deadline = Date().addingTimeInterval(TimeInterval(timeoutSeconds))
+    var lastDetailMessage = ""
+    var warnedNoPassword = false
+    var tmpErrCount = 0
+    var didSoftResetWiFi = false
+
+    func finishSuccess() -> (knocked: Bool, connected: Bool, activeDevice: IOBluetoothDevice?) {
+        let gateway = currentDefaultGateway() ?? "未知"
+        if keepBluetoothOnSuccess {
+            logMessage("Mac 已检测到网络连通（默认网关：\(gateway)），将保持蓝牙低功耗句柄以防手机自动关热点。")
+            return (true, true, device)
+        } else {
+            closeBluetoothIfNeeded(reason: "已成功联网（默认网关：\(gateway)）")
+            return (true, true, nil)
+        }
+    }
+
+    while true {
+        if hasInternetOrIPv4() {
+            return finishSuccess()
+        }
+
+        if Date() >= deadline {
+            break
+        }
+
+        if let password = savedPassword {
+            let result = connectHotspotViaNetworkSetup(password: password)
+            if result.ok {
+                tmpErrCount = 0
+                logMessage("已通过系统网络服务向「\(hotspotSSID)」发起连接，等待获取 IP…")
+                let ipWaitDeadline = min(deadline, Date().addingTimeInterval(8.0))
+                while Date() < ipWaitDeadline {
+                    if hasInternetOrIPv4() {
+                        return finishSuccess()
+                    }
+                    Thread.sleep(forTimeInterval: 1.0)
+                }
+                if hasInternetOrIPv4() {
+                    return finishSuccess()
+                }
+                lastDetailMessage = ""
+            } else if result.isTmpErr {
+                tmpErrCount += 1
+                if tmpErrCount == 2 && !didSoftResetWiFi {
+                    didSoftResetWiFi = true
+                    tmpErrCount = 0
+                    softResetWiFiInterface()
+                    continue
+                } else {
+                    logMessage("遇到系统 Wi-Fi 临时忙（tmpErr），2.5 秒后自动重试…")
+                    let remaining = deadline.timeIntervalSinceNow
+                    if remaining <= 0 {
+                        break
+                    }
+                    Thread.sleep(forTimeInterval: min(2.5, remaining))
+                    continue
+                }
+            } else {
+                tmpErrCount = 0
+                if result.detail != lastDetailMessage {
+                    logMessage(result.detail)
+                    lastDetailMessage = result.detail
+                }
+            }
+        } else {
+            if !warnedNoPassword {
+                logMessage("请运行「保存热点密码.command」将热点密码存入本机钥匙串，以便绕开定位限制主动强连。")
+                warnedNoPassword = true
+            }
+            if let iface = CWWiFiClient.shared().interface() {
+                let scanResult = scanForTargetHotspot(iface: iface)
+                if !scanResult.matched.isEmpty {
+                    let bestRSSI = scanResult.matched.map { $0.rssiValue }.max() ?? 0
+                    logMessage("已扫到热点「\(hotspotSSID)」（信号 \(bestRSSI) dBm），正在等待系统自动加入…")
+                }
+            }
+        }
+
+        let remaining = deadline.timeIntervalSinceNow
+        if remaining <= 0 {
+            break
+        }
+        Thread.sleep(forTimeInterval: min(3.0, remaining))
+    }
+
+    if hasInternetOrIPv4() {
+        return finishSuccess()
+    }
+
+    logMessage("等待 \(timeoutSeconds) 秒后仍未检测到默认网络路由。")
+    closeBluetoothIfNeeded(reason: "本轮连网未成功")
+    return (true, false, nil)
+}
+
+// 后台常驻控制器：监听网络变化与开盖/休眠事件，零空转占用
+final class HotspotAutoDaemon {
+    private let workQueue = DispatchQueue(label: appBundleId + ".work")
+    private var dynamicStore: SCDynamicStore?
+    private var runLoopSource: CFRunLoopSource?
+    private var wakeObserver: NSObjectProtocol?
+    private var willSleepObserver: NSObjectProtocol?
+    private var activeHotspotBluetoothDevice: IOBluetoothDevice?
+
+    private var pendingCheckWorkItem: DispatchWorkItem?
+    private var attemptsInCurrentOutage = 0
+    private var isChecking = false
+    private let maxAttemptsPerOutage = 2
+    private let retryDelaySeconds: TimeInterval = 20.0
+    private let initialDelaySeconds: TimeInterval = 3.0
+    private let eventDelaySeconds: TimeInterval = 6.0
+
+    func start() {
+        logMessage("小米热点自动连后台服务启动（版本 \(appVersion)，目标蓝牙：\(phoneBluetoothAddress)，热点：\(hotspotSSID)）。")
+        setupNetworkObserver()
+        setupWorkspaceObservers()
+        scheduleCheck(after: initialDelaySeconds, reason: "服务启动初始化检查")
+    }
+
+    private func releaseActiveBluetooth(reason: String) {
+        guard let device = activeHotspotBluetoothDevice else {
+            return
+        }
+        activeHotspotBluetoothDevice = nil
+        let closeResult = device.closeConnection()
+        if closeResult == kIOReturnSuccess {
+            logMessage("\(reason)，已释放保持中的蓝牙句柄。")
+        } else {
+            logMessage("\(reason)，释放蓝牙句柄返回状态码：\(String(format: "0x%08x", closeResult))（可忽略）。")
+        }
+    }
+
+    private func setupWorkspaceObservers() {
+        let nc = NSWorkspace.shared.notificationCenter
+        wakeObserver = nc.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.workQueue.async {
+                self.attemptsInCurrentOutage = 0
+                logMessage("检测到 Mac 开盖唤醒，已重置重试计数，将在 \(Int(self.eventDelaySeconds)) 秒后检查网络。")
+                self.scheduleCheckLocked(after: self.eventDelaySeconds, reason: "开盖唤醒")
+            }
+        }
+
+        willSleepObserver = nc.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.workQueue.async {
+                self.pendingCheckWorkItem?.cancel()
+                self.pendingCheckWorkItem = nil
+                self.releaseActiveBluetooth(reason: "检测到 Mac 即将休眠")
+            }
+        }
+    }
+
+    private func setupNetworkObserver() {
+        var context = SCDynamicStoreContext(
+            version: 0,
+            info: Unmanaged.passUnretained(self).toOpaque(),
+            retain: nil,
+            release: nil,
+            copyDescription: nil
+        )
+
+        let callback: SCDynamicStoreCallBack = { _, _, info in
+            guard let info = info else { return }
+            let daemon = Unmanaged<HotspotAutoDaemon>.fromOpaque(info).takeUnretainedValue()
+            daemon.handleNetworkChange()
+        }
+
+        guard let store = SCDynamicStoreCreate(
+            nil,
+            (appBundleId + ".daemon") as CFString,
+            callback,
+            &context
+        ) else {
+            logMessage("警告：无法创建 SCDynamicStore 网络监听。")
+            return
+        }
+
+        let keys = ["State:/Network/Global/IPv4" as CFString] as CFArray
+        SCDynamicStoreSetNotificationKeys(store, keys, nil)
+
+        if let source = SCDynamicStoreCreateRunLoopSource(nil, store, 0) {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            self.dynamicStore = store
+            self.runLoopSource = source
+        } else {
+            logMessage("警告：无法将网络监听添加到主 RunLoop。")
+        }
+    }
+
+    private func handleNetworkChange() {
+        workQueue.async {
+            if let gateway = currentDefaultGateway() {
+                if self.attemptsInCurrentOutage > 0 {
+                    logMessage("检测到网络已恢复（默认网关：\(gateway)），重置断网重试计数。")
+                }
+                self.attemptsInCurrentOutage = 0
+                self.pendingCheckWorkItem?.cancel()
+                self.pendingCheckWorkItem = nil
+                return
+            }
+
+            logMessage("检测到网络断开变化，将在 \(Int(self.eventDelaySeconds)) 秒后检查是否需要唤醒热点。")
+            self.attemptsInCurrentOutage = 0
+            self.scheduleCheckLocked(after: self.eventDelaySeconds, reason: "网络状态变化")
+        }
+    }
+
+    private func scheduleCheck(after delay: TimeInterval, reason: String) {
+        workQueue.async {
+            self.scheduleCheckLocked(after: delay, reason: reason)
+        }
+    }
+
+    private func scheduleCheckLocked(after delay: TimeInterval, reason: String) {
+        pendingCheckWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.performCheck(reason: reason)
+        }
+        pendingCheckWorkItem = item
+        workQueue.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func performCheck(reason: String) {
+        if isChecking {
+            return
+        }
+
+        guard isWiFiPoweredOn() else {
+            logMessage("检查跳过（\(reason)）：Wi-Fi 开关当前已关闭，不打扰。")
+            return
+        }
+
+        if let gateway = currentDefaultGateway() {
+            attemptsInCurrentOutage = 0
+            logMessage("检查正常（\(reason)）：当前已有网络连接（默认网关：\(gateway)），无需唤醒热点。")
+            return
+        }
+
+        if attemptsInCurrentOutage >= maxAttemptsPerOutage {
+            logMessage("检查跳过（\(reason)）：本轮断网已尝试 \(maxAttemptsPerOutage) 次，进入冷却状态。")
+            return
+        }
+
+        isChecking = true
+        attemptsInCurrentOutage += 1
+        let attemptNumber = attemptsInCurrentOutage
+        logMessage("触发自动唤醒（\(reason)）：第 \(attemptNumber)/\(maxAttemptsPerOutage) 次尝试。")
+
+        releaseActiveBluetooth(reason: "准备发起新一轮敲门")
+
+        let outcome = knockAndConnectHotspot(
+            timeoutSeconds: 30,
+            attemptConnect: true,
+            keepBluetoothOnSuccess: true
+        )
+
+        isChecking = false
+
+        if outcome.connected {
+            activeHotspotBluetoothDevice = outcome.activeDevice
+            attemptsInCurrentOutage = 0
+            return
+        }
+
+        if let gateway = currentDefaultGateway() {
+            attemptsInCurrentOutage = 0
+            logMessage("检查期间网络已恢复（默认网关：\(gateway)）。")
+            return
+        }
+
+        if attemptsInCurrentOutage < maxAttemptsPerOutage {
+            logMessage("第 \(attemptNumber) 次未能连上热点，将在 \(Int(retryDelaySeconds)) 秒后进行第 \(attemptNumber + 1) 次尝试。")
+            scheduleCheckLocked(after: retryDelaySeconds, reason: "断网重试")
+        } else {
+            logMessage("本轮断网 \(maxAttemptsPerOutage) 次尝试均未连上，已进入冷却，等待下次开盖唤醒或网络变化。")
+        }
+    }
+
+    deinit {
+        let nc = NSWorkspace.shared.notificationCenter
+        if let wakeObserver = wakeObserver {
+            nc.removeObserver(wakeObserver)
+        }
+        if let willSleepObserver = willSleepObserver {
+            nc.removeObserver(willSleepObserver)
+        }
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        activeHotspotBluetoothDevice?.closeConnection()
+        activeHotspotBluetoothDevice = nil
+    }
+}
+
+// 解析命令行参数
+enum RunMode {
+    case daemon
+    case test
+    case check
+    case version
+    case setPassword
+}
+
+var mode: RunMode = .daemon
+let args = Array(CommandLine.arguments.dropFirst())
+var idx = 0
+while idx < args.count {
+    let arg = args[idx]
+    switch arg {
+    case "--daemon":
+        mode = .daemon
+    case "--test":
+        mode = .test
+    case "--check":
+        mode = .check
+    case "--version":
+        mode = .version
+    case "--set-password":
+        mode = .setPassword
+    case "--bt-address":
+        if idx + 1 < args.count {
+            phoneBluetoothAddress = args[idx + 1]
+            idx += 1
+        }
+    case "--ssid":
+        if idx + 1 < args.count {
+            hotspotSSID = args[idx + 1]
+            idx += 1
+        }
+    default:
+        break
+    }
+    idx += 1
+}
+
+switch mode {
+case .version:
+    // 纯静态信息输出，绝不调用任何 IOBluetooth / Keychain API
+    print("小米热点自动连 v\(appVersion)")
+    exit(0)
+
+case .check:
+    // 纯静态自检模式：绝不调用任何 IOBluetooth 或读取钥匙串密码，避免触发授权弹窗
+    let wifiOn = isWiFiPoweredOn()
+    let gateway = currentDefaultGateway()
+    print("版本：\(appVersion)")
+    print("Wi-Fi 接口：\(wifiInterfaceName)")
+    print("目标蓝牙地址：\(phoneBluetoothAddress)")
+    print("目标热点名称：\(hotspotSSID)")
+    print("钥匙串服务名：\(keychainService)")
+    print("Wi-Fi 电源状态：\(wifiOn ? "已开启" : "已关闭")")
+    print("当前默认网络路由：\(gateway != nil ? "已联网（默认网关：\(gateway!)）" : "未联网")")
+    print("日志路径：\(logFilePath)")
+    exit(0)
+
+case .setPassword:
+    print("目标热点名称：\(hotspotSSID)")
+    print("说明：输入时屏幕上不会显示任何字符（这是安全保护），输完直接按回车即可。")
+    guard let password = readPasswordSecurely(prompt: "请输入小米手机热点密码："), !password.isEmpty else {
+        print("未输入任何内容，已取消保存。")
+        exit(1)
+    }
+    let status = saveHotspotPasswordToKeychain(password)
+    if status == errSecSuccess {
+        print("热点密码已安全保存到本机登录钥匙串（明文不落盘）！")
+        exit(0)
+    } else {
+        print("保存热点密码失败（OSStatus 错误码：\(status)）。")
+        exit(1)
+    }
+
+case .test:
+    logMessage("===== 开始单次实测（小米热点自动连 v\(appVersion)）=====")
+    let wifiOn = isWiFiPoweredOn()
+    let initialGateway = currentDefaultGateway()
+    let initiallyConnected = initialGateway != nil
+    if let gw = initialGateway {
+        logMessage("当前 Wi-Fi 电源：\(wifiOn ? "已开启" : "已关闭")；当前联网状态：已联网（默认网关：\(gw)）")
+    } else {
+        logMessage("当前 Wi-Fi 电源：\(wifiOn ? "已开启" : "已关闭")；当前联网状态：未联网")
+    }
+
+    if initiallyConnected {
+        let outcome = knockAndConnectHotspot(
+            timeoutSeconds: 6,
+            attemptConnect: false,
+            keepBluetoothOnSuccess: false
+        )
+        if !outcome.knocked {
+            logMessage("测试结论：蓝牙敲门未成功，请按上方提示检查蓝牙权限、蓝牙开关或手机是否已配对。")
+            exit(1)
+        }
+        logMessage("提示：如需测完整自动连网，请先断开当前 Wi-Fi（保持 Wi-Fi 开关打开）再运行一次「测试敲门.command」。")
+        exit(0)
+    }
+
+    let outcome = knockAndConnectHotspot(
+        timeoutSeconds: 30,
+        attemptConnect: true,
+        keepBluetoothOnSuccess: true
+    )
+    if !outcome.knocked {
+        logMessage("测试结论：蓝牙敲门未成功，请按上方提示检查蓝牙权限、蓝牙开关或手机是否已配对。")
+        exit(1)
+    }
+
+    if outcome.connected {
+        let gw = currentDefaultGateway() ?? "未知"
+        print("")
+        logMessage("测试成功！已检测到网络连通（当前网关：\(gw)），且正在保持蓝牙防断连。")
+        print("请核对上方「当前网关」是否确实为你的手机热点网关（不是家里/公司路由器的网关）。")
+        print("确认没问题后打开网页试用 30 秒看稳不稳定，再按回车结束本次测试。")
+        fflush(stdout)
+        _ = readLine()
+        if let activeDevice = outcome.activeDevice {
+            let closeResult = activeDevice.closeConnection()
+            if closeResult == kIOReturnSuccess {
+                logMessage("测试结束，已优雅断开蓝牙保活连接。")
+            } else {
+                logMessage("测试结束，断开蓝牙返回状态码：\(String(format: "0x%08x", closeResult))（可忽略）。")
+            }
+        }
+        exit(0)
+    } else {
+        logMessage("测试结论：蓝牙敲门成功，但 30 秒内未连上热点。请确认上方系统提示：手机个人热点图标是否保持亮起、热点名称是否完全等于「\(hotspotSSID)」、以及密码是否已通过「保存热点密码.command」正确保存。")
+        exit(1)
+    }
+
+case .daemon:
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let daemon = HotspotAutoDaemon()
+    daemon.start()
+    withExtendedLifetime(daemon) {
+        app.run()
+    }
+}
+
+// PKU-MPA-AI | 北大MPA AI社群 原创整理 | 仅限社群内部学习交流，严禁商用倒卖
