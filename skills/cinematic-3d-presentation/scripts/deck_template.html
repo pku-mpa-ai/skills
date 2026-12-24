@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D 交互演讲演示</title>
+<style>
+/* —— 4 套高定主题 CSS 变量 —— */
+:root, body[data-theme="crimson-gold"] {
+  --bg: #070305;
+  --accent: #ffd97d;
+  --accent-soft: #ffe8a8;
+  --primary: #c81e28;
+  --primary-bright: #e93840;
+  --secondary: #58b8ff;
+  --tertiary: #5ee6b5;
+  --card-bg: rgba(13, 8, 10, 0.90);
+  --card-border: rgba(255, 217, 125, 0.38);
+  --kicker-bg: rgba(162, 18, 26, 0.80);
+  --glow: rgba(229, 41, 50, 0.48);
+  --fs: 1;
+}
+body[data-theme="indigo-cyan"] {
+  --bg: #04070f;
+  --accent: #67e8f9;
+  --accent-soft: #a5f3fc;
+  --primary: #2563eb;
+  --primary-bright: #3b82f6;
+  --secondary: #818cf8;
+  --tertiary: #34d399;
+  --card-bg: rgba(8, 13, 28, 0.90);
+  --card-border: rgba(103, 232, 249, 0.36);
+  --kicker-bg: rgba(29, 78, 216, 0.78);
+  --glow: rgba(56, 189, 248, 0.45);
+}
+body[data-theme="emerald-gold"] {
+  --bg: #030a08;
+  --accent: #fbbf24;
+  --accent-soft: #fde68a;
+  --primary: #059669;
+  --primary-bright: #10b981;
+  --secondary: #38bdf8;
+  --tertiary: #6ee7b7;
+  --card-bg: rgba(6, 18, 14, 0.90);
+  --card-border: rgba(251, 191, 36, 0.36);
+  --kicker-bg: rgba(5, 120, 87, 0.80);
+  --glow: rgba(16, 185, 129, 0.45);
+}
+body[data-theme="obsidian-amber"] {
+  --bg: #060608;
+  --accent: #f59e0b;
+  --accent-soft: #fcd34d;
+  --primary: #d97706;
+  --primary-bright: #f59e0b;
+  --secondary: #93c5fd;
+  --tertiary: #86efac;
+  --card-bg: rgba(16, 14, 12, 0.90);
+  --card-border: rgba(245, 158, 11, 0.38);
+  --kicker-bg: rgba(146, 64, 14, 0.82);
+  --glow: rgba(245, 158, 11, 0.45);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--bg); color: #ffffff;
+  font-family: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+}
+
+#gl-canvas {
+  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  display: block; z-index: 1; cursor: grab;
+}
+#gl-canvas:active { cursor: grabbing; }
+
+.vignette {
+  position: fixed; inset: 0; z-index: 2; pointer-events: none;
+  background: radial-gradient(ellipse 84% 80% at 50% 50%, transparent 46%, rgba(3, 3, 5, 0.72) 100%);
+}
+
+/* WebGL 降级提示卡片 */
+#webgl-fallback {
+  position: fixed; inset: 0; z-index: 100; display: none;
+  align-items: center; justify-content: center; padding: 28px;
+  background: radial-gradient(circle at 50% 40%, #1a1216, #070507);
+}
+#webgl-fallback.show { display: flex; }
+.fb-box {
+  max-width: 600px; padding: 32px 36px; border-radius: 18px; text-align: center;
+  background: rgba(18, 14, 16, 0.96); border: 1.5px solid var(--accent);
+  box-shadow: 0 24px 70px rgba(0,0,0,0.8);
+}
+.fb-box h2 { font-size: 26px; color: var(--accent); margin-bottom: 14px; }
+.fb-box p { font-size: 16px; line-height: 1.75; color: #ece6e0; }
+
+/* 顶部品牌栏 */
+#top-bar {
+  position: fixed; top: 18px; left: 32px; right: 32px; z-index: 12;
+  display: flex; align-items: center; justify-content: space-between;
+  pointer-events: none; opacity: 0; transform: translateY(-10px);
+  transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.16,1,0.3,1);
+}
+#top-bar.show { opacity: 1; transform: translateY(0); }
+.brand-wrap { display: flex; align-items: center; gap: 12px; }
+#top-logo { height: 38px; max-width: 180px; object-fit: contain; display: none; filter: drop-shadow(0 2px 10px rgba(0,0,0,0.75)); }
+.brand-glyph {
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--primary-bright), var(--accent));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 18px var(--glow);
+}
+.brand-glyph svg { width: 20px; height: 20px; }
+.brand-name { font-size: 15.5px; font-weight: 700; letter-spacing: 0.6px; color: #f6f2ed; text-shadow: 0 2px 10px rgba(0,0,0,0.85); }
+.top-right-group { display: flex; align-items: center; gap: 12px; }
+.part-badge {
+  padding: 5px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 700; letter-spacing: 0.6px;
+  background: var(--kicker-bg); color: var(--accent-soft);
+  border: 1.5px solid var(--card-border);
+}
+.top-tag {
+  font-size: 12.5px; letter-spacing: 1.3px; color: var(--accent); font-weight: 600;
+  border-bottom: 1.5px solid var(--card-border); padding-bottom: 2px;
+}
+
+/* 字幕与 HUD 层（严格 visibility 隔离防隐身元素抢点击） */
+.hud-layer { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+.scene-text {
+  position: absolute; opacity: 0; visibility: hidden; transform: translateY(18px);
+  transition: opacity 0.5s cubic-bezier(0.16,1,0.3,1), transform 0.6s cubic-bezier(0.16,1,0.3,1), visibility 0s linear 0.5s;
+  pointer-events: none;
+}
+.scene-text.active {
+  opacity: 1; visibility: visible; transform: translateY(0);
+  transition: opacity 0.5s cubic-bezier(0.16,1,0.3,1), transform 0.6s cubic-bezier(0.16,1,0.3,1), visibility 0s;
+}
+.scene-text.active .interactive { pointer-events: auto; }
+
+/* 通用排版 */
+.top-center-box {
+  left: 0; right: 0; top: 58px; width: min(1140px, 88vw); margin: 0 auto;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 10px 28px 14px; border-radius: 18px;
+  background: radial-gradient(ellipse 92% 100% at 50% 45%, rgba(5,5,8,0.88) 0%, rgba(5,5,8,0.42) 78%, transparent 100%);
+}
+.cine-kicker {
+  display: inline-block; font-size: calc(14px * var(--fs)); letter-spacing: 1.4px;
+  color: var(--accent-soft); font-weight: 700; margin-bottom: 10px;
+  padding: 4px 14px; border-radius: 6px;
+  background: var(--kicker-bg); border-left: 4px solid var(--accent);
+}
+.cine-h1 {
+  width: 100%; text-wrap: balance; font-weight: 800; line-height: 1.24; letter-spacing: 0.6px;
+  font-size: min(calc(clamp(30px, 3.2vw, 48px) * var(--fs)), 54px);
+  color: #ffffff; text-shadow: 0 4px 24px rgba(0,0,0,0.96);
+}
+.cine-h1 .hl { color: var(--accent); }
+.top-sub-row {
+  margin-top: 8px; max-width: 960px; line-height: 1.5;
+  font-size: min(calc(clamp(15px, 1.3vw, 19px) * var(--fs)), 23px);
+  color: #ebe6e0; text-shadow: 0 2px 12px rgba(0,0,0,0.95);
+}
+
+/* 按钮体系 */
+.action-btn {
+  pointer-events: inherit; cursor: pointer;
+  background: linear-gradient(135deg, var(--primary), var(--primary-bright));
+  color: #ffffff; border: 1.5px solid var(--accent-soft);
+  border-radius: 999px; padding: 11px 26px;
+  font-size: calc(clamp(14.5px, 1.15vw, 17px) * var(--fs)); font-weight: 700; letter-spacing: 0.4px;
+  box-shadow: 0 0 26px var(--glow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.25s ease;
+}
+.action-btn:hover { transform: scale(1.04); box-shadow: 0 0 36px var(--glow); }
+.action-btn.ghost {
+  background: rgba(12, 12, 16, 0.86); border: 1.5px solid var(--card-border);
+  color: #f4efe8; box-shadow: 0 6px 20px rgba(0,0,0,0.58);
+}
+.action-btn.ghost:hover, .action-btn.ghost.active-step {
+  border-color: var(--accent); color: var(--accent-soft); background: var(--kicker-bg);
+}
+.action-btn.sm { padding: 8px 16px; font-size: calc(13.5px * var(--fs)); }
+@keyframes breatheGlow {
+  0%, 100% { box-shadow: 0 0 18px var(--glow); transform: scale(1); }
+  50%      { box-shadow: 0 0 34px var(--glow); transform: scale(1.03); }
+}
+
+/* STOP 0 破壁提示 */
+#s0-overlay { left: 0; right: 0; bottom: 8.5%; margin: 0 auto; text-align: center; width: 90vw; }
+.break-btn { animation: breatheGlow 2.1s ease-in-out infinite; font-size: 16px; padding: 13px 32px; }
+
+/* STOP 1 宇宙封面 */
+#s1-overlay {
+  left: 0; right: 0; top: 50%; transform: translateY(-48%);
+  width: min(1080px, 88vw); margin: 0 auto; text-align: center;
+  padding: 28px 36px; border-radius: 22px;
+  background: radial-gradient(ellipse 80% 78% at 50% 50%, rgba(5,5,9,0.78) 0%, rgba(5,5,9,0.28) 72%, transparent 100%);
+}
+#s1-overlay.active { transform: translateY(-50%); }
+.cover-sub {
+  margin-top: 14px; font-size: min(calc(clamp(17px, 1.5vw, 22px) * var(--fs)), 28px);
+  color: #f3ede6; line-height: 1.55; text-wrap: balance; text-shadow: 0 2px 14px rgba(0,0,0,0.95);
+}
+.cover-metrics {
+  display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 20px 44px;
+  margin-top: 26px; padding: 18px 36px; border-radius: 16px;
+  background: var(--card-bg); border: 1.5px solid var(--card-border);
+  box-shadow: 0 18px 46px rgba(0,0,0,0.68);
+}
+.m-val { font-size: min(calc(clamp(30px, 2.8vw, 44px) * var(--fs)), 52px); font-weight: 800; color: var(--accent); line-height: 1.1; }
+.m-lbl { font-size: calc(14.5px * var(--fs)); color: #e8e1d9; margin-top: 5px; font-weight: 500; }
+.author-bar { margin-top: 18px; font-size: calc(15.5px * var(--fs)); color: #e8e2dc; }
+.author-bar [contenteditable] {
+  color: #fff; font-weight: 700; border-bottom: 1.5px dashed var(--accent);
+  padding: 0 6px; outline: none; user-select: text; cursor: text;
+}
+
+/* STOP 2 详情侧卡 & KPI 看板 */
+#s2-detail-card {
+  position: fixed; right: 76px; top: 53%; transform: translateY(-50%) translateX(28px);
+  width: min(460px, 36vw); max-height: calc(100vh - 220px); overflow-y: auto; z-index: 14;
+  padding: 22px 24px; border-radius: 18px;
+  background: var(--card-bg); border: 1.5px solid var(--accent);
+  box-shadow: 0 22px 60px rgba(0,0,0,0.86); backdrop-filter: blur(12px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.16,1,0.3,1), visibility 0s linear 0.35s;
+}
+#s2-detail-card.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(-50%) translateX(0); transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.16,1,0.3,1), visibility 0s; }
+.detail-year { font-size: 13px; letter-spacing: 1.4px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+.detail-title { font-size: calc(22px * var(--fs)); font-weight: 800; color: #fff; margin-bottom: 10px; line-height: 1.3; }
+.detail-tag {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; margin-bottom: 12px;
+  font-size: 12.5px; font-weight: 700; color: var(--accent-soft);
+  background: var(--kicker-bg); border: 1px solid var(--card-border);
+}
+.detail-body { font-size: calc(16px * var(--fs)); line-height: 1.68; color: #f2ece5; }
+
+#s2-scale-panel {
+  position: fixed; left: 0; right: 0; top: 54%; transform: translateY(-50%) scale(0.95);
+  width: min(1100px, 88vw); margin: 0 auto; z-index: 13;
+  padding: 26px 32px; border-radius: 20px;
+  background: var(--card-bg); border: 1.5px solid var(--accent);
+  box-shadow: 0 26px 80px rgba(0,0,0,0.88); backdrop-filter: blur(12px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.5s cubic-bezier(0.16,1,0.3,1), visibility 0s linear 0.45s;
+}
+#s2-scale-panel.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(-50%) scale(1); transition: opacity 0.45s ease, transform 0.5s cubic-bezier(0.16,1,0.3,1), visibility 0s; }
+.scale-top-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 14px; }
+.scale-kpi {
+  padding: 20px 18px; border-radius: 14px; text-align: center;
+  background: rgba(255,255,255,0.04); border: 1.5px solid var(--card-border);
+}
+.scale-kpi .k-num { font-size: calc(clamp(32px, 3vw, 46px) * var(--fs)); font-weight: 800; color: var(--accent); line-height: 1.15; }
+.scale-kpi .k-lbl { font-size: calc(16px * var(--fs)); color: #fff; margin-top: 6px; font-weight: 700; }
+.scale-kpi .k-sub { font-size: calc(13px * var(--fs)); color: #cfc9c2; margin-top: 4px; }
+.scale-bottom-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 16px; }
+.scale-pillar {
+  padding: 18px 22px; border-radius: 14px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--card-border);
+}
+.scale-pillar .p-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.scale-pillar .p-title { font-size: calc(16px * var(--fs)); font-weight: 700; color: #fff; }
+.scale-pillar .p-val { font-size: calc(18px * var(--fs)); font-weight: 800; color: var(--tertiary); }
+.scale-bar-rail { height: 8px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 12px; }
+.scale-bar-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, var(--primary-bright), var(--accent)); transition: width 1s cubic-bezier(0.16,1,0.3,1); }
+.scale-pillar .p-sub { font-size: calc(13px * var(--fs)); color: #d5cfc8; margin-top: 8px; }
+
+/* STOP 3 悬停卡片 */
+#s3-hover {
+  position: fixed; right: 76px; bottom: 84px; z-index: 12;
+  width: min(390px, 32vw); padding: 16px 20px; border-radius: 14px;
+  border: 1.5px solid var(--accent); border-left: 5px solid var(--accent);
+  background: var(--card-bg); box-shadow: 0 14px 38px rgba(0,0,0,0.82);
+  opacity: 0; transform: translateX(16px); transition: all 0.3s ease; pointer-events: none;
+}
+#s3-hover.show { opacity: 1; transform: translateX(0); }
+.hov-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.hov-name { font-size: calc(19px * var(--fs)); font-weight: 800; color: #fff; }
+.hov-val  { font-size: calc(22px * var(--fs)); font-weight: 800; color: var(--accent); }
+.hov-note { font-size: calc(14.5px * var(--fs)); line-height: 1.55; color: #ece6df; }
+
+/* STOP 4 左侧机理条 & 右侧因果链卡片 */
+.scrim-left {
+  left: 32px; top: 52%; transform: translateY(-48%);
+  width: min(430px, 34vw); padding: 20px 22px; border-radius: 18px;
+  background: var(--card-bg); border: 1.5px solid var(--card-border);
+  box-shadow: 0 18px 48px rgba(0,0,0,0.78);
+}
+#s4-overlay.active { transform: translateY(-50%); }
+.click-points { list-style: none; margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.click-item {
+  position: relative; padding: 12px 34px 12px 14px; border-radius: 12px;
+  background: rgba(255,255,255,0.04); border: 1.5px solid var(--card-border);
+  cursor: pointer; transition: all 0.24s ease;
+  font-size: calc(15.5px * var(--fs)); line-height: 1.45; color: #f6efe6;
+}
+.click-item::after { content: "▸"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: 15px; }
+.click-item:hover, .click-item.active {
+  background: var(--kicker-bg); border-color: var(--accent);
+  box-shadow: 0 0 22px var(--glow);
+}
+#s4-detail-card {
+  position: fixed; right: 76px; bottom: 138px; z-index: 14;
+  width: min(440px, 34vw); padding: 18px 22px; border-radius: 16px;
+  background: var(--card-bg); border: 1.5px solid var(--accent);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.88); backdrop-filter: blur(10px);
+  opacity: 0; visibility: hidden; transform: translateY(16px); pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.35s ease, visibility 0s linear 0.3s;
+}
+#s4-detail-card.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); transition: opacity 0.3s ease, transform 0.35s ease, visibility 0s; }
+.logic-chain { display: flex; align-items: center; gap: 6px; margin: 12px 0; font-size: 13px; font-weight: 700; text-align: center; }
+.logic-step { flex: 1; padding: 7px 6px; border-radius: 8px; background: var(--kicker-bg); color: var(--accent-soft); border: 1px solid var(--card-border); }
+.logic-arrow { color: var(--accent); font-size: 15px; }
+
+/* 底部滑块控制栏 */
+.slider-wrap {
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px 22px; border-radius: 999px;
+  background: var(--card-bg); border: 1.5px solid var(--accent);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+}
+.slider-wrap label { font-size: calc(14.5px * var(--fs)); font-weight: 700; color: #fff; white-space: nowrap; }
+#cost-slider { width: 220px; accent-color: var(--primary-bright); cursor: pointer; }
+#cost-readout { font-size: calc(15px * var(--fs)); font-weight: 800; color: var(--accent); min-width: 136px; text-align: right; }
+
+/* STOP 5 底部三栏阶段卡 */
+.bottom-grid-3 {
+  left: 0; right: 0; bottom: 70px; width: min(1220px, 92vw); margin: 0 auto;
+}
+.bottom-grid-3-inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.scrim-card {
+  padding: 18px 22px; border-radius: 14px;
+  background: var(--card-bg); border: 1.5px solid var(--card-border);
+  box-shadow: 0 14px 40px rgba(0,0,0,0.78);
+}
+.card-phase { font-size: 12.5px; font-weight: 800; letter-spacing: 1px; color: var(--accent); margin-bottom: 5px; }
+.card-h { font-size: calc(clamp(18px, 1.45vw, 21px) * var(--fs)); font-weight: 800; color: #fff; margin-bottom: 8px; line-height: 1.3; }
+.card-p { font-size: calc(clamp(14.5px, 1.2vw, 17px) * var(--fs)); color: #f0ebe5; line-height: 1.55; }
+.footer-source { margin-top: 10px; text-align: center; font-size: 12.5px; color: rgba(235,230,224,0.72); }
+
+/* 底部中央控制栏 */
+.center-ctrl {
+  position: fixed; left: 0; right: 0; bottom: 60px; margin: 0 auto; width: fit-content; max-width: 94vw;
+  z-index: 13; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.35s ease, visibility 0s linear 0.35s;
+}
+.center-ctrl.show { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.35s ease, visibility 0s; }
+.ctrl-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* 3D 空间投影标签 */
+.label-3d {
+  position: fixed; z-index: 7; pointer-events: none;
+  transform: translate(-50%, -100%); text-align: center; white-space: nowrap;
+  opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+.label-3d.vis { opacity: 1; visibility: visible; transition: opacity 0.3s ease, visibility 0s; }
+.label-3d.clickable { cursor: pointer; z-index: 11; }
+.label-3d.clickable.vis { pointer-events: auto; }
+.l3-pill {
+  padding: 6px 13px; border-radius: 10px;
+  background: rgba(8, 8, 12, 0.92); border: 1.5px solid var(--card-border);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.88);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.label-3d.clickable:hover .l3-pill, .label-3d.clickable.selected .l3-pill {
+  transform: scale(1.09); border-color: var(--accent); box-shadow: 0 0 24px var(--glow);
+}
+.l3-title { font-size: calc(15px * var(--fs)); font-weight: 700; color: #ffffff; }
+.l3-val   { font-size: calc(16.5px * var(--fs)); font-weight: 800; color: var(--accent); margin-top: 2px; }
+
+/* 右侧 3D 缩放 + 字号工具 */
+#zoom-widget {
+  position: fixed; right: 18px; top: 50%; transform: translateY(-50%);
+  z-index: 16; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: var(--card-bg); border: 1.5px solid var(--card-border);
+  padding: 10px 7px; border-radius: 999px; backdrop-filter: blur(8px);
+  opacity: 0; pointer-events: none; transition: opacity 0.35s ease;
+}
+#zoom-widget.show { opacity: 1; pointer-events: auto; }
+.z-sep { width: 22px; height: 1px; background: var(--card-border); margin: 2px 0; }
+.z-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.08); color: #fff; font-size: 13px; font-weight: 700;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s ease;
+}
+.z-btn:hover { border-color: var(--accent); color: var(--accent); }
+#zoom-pct, #font-pct { font-size: 11px; color: var(--accent); font-weight: 700; }
+
+/* 底部纯净控制条（不显示 Q&A 按钮） */
+#bottom-hud {
+  position: fixed; left: 28px; right: 28px; bottom: 14px; z-index: 15;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12.5px; color: rgba(235,230,224,0.78);
+}
+.hud-group { display: flex; gap: 7px; align-items: center; }
+.hud-btn {
+  padding: 5px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--card-border); background: var(--card-bg);
+  color: #f4efe8; font-size: 12.5px; font-weight: 600;
+  transition: all 0.2s ease; backdrop-filter: blur(8px);
+}
+.hud-btn:hover, .hud-btn.on { border-color: var(--accent); color: var(--accent); background: var(--kicker-bg); }
+#progress-rail { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; z-index: 20; background: rgba(255,255,255,0.1); }
+#progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary-bright), var(--accent)); transition: width 0.65s cubic-bezier(0.16,1,0.3,1); }
+
+/* 提词器与弹窗 */
+#notes-drawer {
+  position: fixed; left: 0; right: 0; margin: 0 auto; bottom: 54px; transform: translateY(150%);
+  width: min(920px, 92vw); z-index: 30; padding: 16px 24px; border-radius: 14px;
+  background: rgba(10, 10, 14, 0.96); color: #f6f2ed;
+  border: 1.5px solid var(--accent); box-shadow: 0 20px 60px rgba(0,0,0,0.85);
+  transition: transform 0.32s cubic-bezier(0.16,1,0.3,1);
+}
+#notes-drawer.open { transform: translateY(0); }
+.modal-mask {
+  position: fixed; inset: 0; z-index: 40;
+  background: rgba(5,5,8,0.84); backdrop-filter: blur(10px);
+  display: none; align-items: center; justify-content: center;
+}
+.modal-mask.open { display: flex; }
+.modal-box {
+  width: min(920px, 92vw); max-height: 82vh; overflow-y: auto;
+  background: #101016; border: 1.5px solid var(--accent);
+  border-radius: 16px; padding: 24px 28px; box-shadow: 0 24px 70px rgba(0,0,0,0.86);
+}
+.toc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.toc-cell {
+  padding: 14px 16px; border-radius: 12px; cursor: pointer;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--card-border);
+  transition: all 0.2s ease;
+}
+.toc-cell:hover, .toc-cell.curr { border-color: var(--accent); background: var(--kicker-bg); }
+.qa-item { padding: 14px 18px; border-radius: 10px; margin-bottom: 12px; background: rgba(255,255,255,0.04); border: 1px solid var(--card-border); }
+</style>
+</head>
+<body data-theme="crimson-gold">
+
+<canvas id="gl-canvas"></canvas>
+<div class="vignette"></div>
+
+<!-- WebGL 失败降级提示 -->
+<div id="webgl-fallback">
+  <div class="fb-box">
+    <h2>当前浏览器未开启 3D WebGL 渲染</h2>
+    <p>本演讲网页完全离线运行，但需要浏览器开启 WebGL 图形加速。<br>
+       请改用最新版 <b>Microsoft Edge / Google Chrome / Safari</b> 打开，<br>
+       或在浏览器设置中开启「使用硬件加速模式」后刷新页面。</p>
+  </div>
+</div>
+
+<!-- 顶部品牌栏 -->
+<div id="top-bar">
+  <div class="brand-wrap">
+    <img id="top-logo" alt="Logo">
+    <div class="brand-glyph" id="brand-glyph">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>
+        <polyline points="3 7 12 12 21 7"/><line x1="12" y1="22" x2="12" y2="12"/>
+      </svg>
+    </div>
+    <div class="brand-name" id="brand-name">3D 交互演讲</div>
+  </div>
+  <div class="top-right-group">
+    <span class="part-badge" id="top-part">封面</span>
+    <div class="top-tag" id="top-tag">INTERACTIVE 3D DECK</div>
+  </div>
+</div>
+
+<!-- 右侧 3D 缩放 + 字号工具 -->
+<div id="zoom-widget">
+  <button class="z-btn" onclick="adjustZoom(-0.16)" title="放大 3D 模型">＋</button>
+  <span id="zoom-pct">100%</span>
+  <button class="z-btn" onclick="adjustZoom(0.16)" title="缩小 3D 模型">－</button>
+  <div class="z-sep"></div>
+  <button class="z-btn" onclick="adjustFont(0.1)" title="放大全站字号">A+</button>
+  <span id="font-pct">100%</span>
+  <button class="z-btn" onclick="adjustFont(-0.1)" title="缩小全站字号">A-</button>
+  <div class="z-sep"></div>
+  <button class="z-btn" onclick="resetView()" title="复位视角与字号 (0)">↺</button>
+</div>
+
+<!-- 6 幕 HUD 层 -->
+<div class="hud-layer">
+  <!-- STOP 0: 破壁彩蛋 -->
+  <div class="scene-text active" id="s0-overlay">
+    <button class="action-btn break-btn interactive" onclick="nextStop()">打破沉闷幻灯片 · 按 → 进入 3D 现场</button>
+  </div>
+
+  <!-- STOP 1: 3D 宇宙封面 -->
+  <div class="scene-text" id="s1-overlay">
+    <span class="cine-kicker" id="s1-kicker">3D INTERACTIVE PRESENTATION</span>
+    <h1 class="cine-h1" id="s1-title"></h1>
+    <p class="cover-sub" id="s1-subtitle"></p>
+    <div class="cover-metrics" id="s1-metrics"></div>
+    <div class="author-bar interactive" id="s1-author">
+      汇报人：<span contenteditable="true" id="s1-presenter"></span>
+      &nbsp;&nbsp;|&nbsp;&nbsp;
+      <span contenteditable="true" id="s1-date"></span>
+    </div>
+  </div>
+
+  <!-- STOP 2: 时间轴演进水晶柱 -->
+  <div class="scene-text top-center-box" id="s2-overlay">
+    <span class="cine-kicker" id="s2-kicker">01 · 演进脉络</span>
+    <h1 class="cine-h1" id="s2-title"></h1>
+    <div class="top-sub-row" id="s2-sub"></div>
+  </div>
+
+  <!-- STOP 3: 多指标数据对比水晶柱 + 全息均值光幕 -->
+  <div class="scene-text top-center-box" id="s3-overlay">
+    <span class="cine-kicker" id="s3-kicker">02 · 数据对比</span>
+    <h1 class="cine-h1" id="s3-title"></h1>
+    <div class="top-sub-row" id="s3-sub"></div>
+  </div>
+
+  <!-- STOP 4: 参数滑块连续推演 -->
+  <div class="scene-text top-center-box" id="s4-top-overlay">
+    <span class="cine-kicker" id="s4-kicker">03 · 机制推演</span>
+    <h1 class="cine-h1" id="s4-title"></h1>
+  </div>
+  <div class="scene-text scrim-left" id="s4-overlay">
+    <div style="font-size:calc(16px * var(--fs));font-weight:800;color:var(--accent);" id="s4-panel-title">核心阻滞机制</div>
+    <div style="font-size:13px;color:#cfc9c2;margin-top:4px;">点击条目展开因果链，拖动下方滑块实时推演</div>
+    <ul class="click-points interactive" id="s4-points"></ul>
+  </div>
+
+  <!-- STOP 5: 未来都市群结论 -->
+  <div class="scene-text top-center-box" id="s5-top-overlay">
+    <span class="cine-kicker" id="s5-kicker">04 · 结论与路线图</span>
+    <h1 class="cine-h1" id="s5-title"></h1>
+    <div class="top-sub-row" id="s5-sub"></div>
+  </div>
+  <div class="scene-text bottom-grid-3" id="s5-overlay">
+    <div class="bottom-grid-3-inner" id="s5-cards"></div>
+    <div class="footer-source" id="s5-source"></div>
+  </div>
+</div>
+
+<!-- 浮层：Stop 2 节点特写卡 & KPI 全景看板 -->
+<div id="s2-detail-card">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+    <div>
+      <div class="detail-year" id="s2d-year"></div>
+      <div class="detail-title" id="s2d-title"></div>
+    </div>
+    <button class="hud-btn" onclick="closeS2Detail()">✕</button>
+  </div>
+  <div class="detail-tag" id="s2d-tag"></div>
+  <div class="detail-body" id="s2d-body"></div>
+</div>
+<div id="s2-scale-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div style="font-size:calc(22px * var(--fs));font-weight:800;color:#fff;" id="s2-kpi-title">核心体量全景</div>
+    <button class="action-btn ghost sm" onclick="setS2View(0)">← 返回 3D 时间轴</button>
+  </div>
+  <div class="scale-top-3" id="s2-kpi-top"></div>
+  <div class="scale-bottom-2" id="s2-kpi-bottom"></div>
+</div>
+
+<!-- 浮层：Stop 3 悬停数据详情卡 -->
+<div id="s3-hover">
+  <div class="hov-head">
+    <div class="hov-name" id="s3h-name"></div>
+    <div class="hov-val" id="s3h-val"></div>
+  </div>
+  <div class="hov-note" id="s3h-note"></div>
+</div>
+
+<!-- 浮层：Stop 4 机理因果链卡 -->
+<div id="s4-detail-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+    <div style="font-size:calc(19px * var(--fs));font-weight:800;color:var(--accent);" id="s4d-title"></div>
+    <button class="hud-btn" onclick="closeS4Detail()">✕</button>
+  </div>
+  <div class="logic-chain" id="s4d-chain"></div>
+  <div style="font-size:calc(15px * var(--fs));line-height:1.62;color:#f2ece5;" id="s4d-desc"></div>
+</div>
+
+<!-- 底部中央场景控制栏 -->
+<div class="center-ctrl" id="s2-ctrl">
+  <div class="ctrl-row" id="s2-node-btns"></div>
+</div>
+<div class="center-ctrl" id="s4-ctrl">
+  <div class="slider-wrap">
+    <label for="cost-slider" id="s4-slider-label">制度摩擦成本</label>
+    <input type="range" id="cost-slider" min="10" max="100" value="48" oninput="updateCostSlider(this.value)">
+    <span id="cost-readout">中度阻塞 · 通过 60%</span>
+  </div>
+</div>
+
+<!-- 3D 空间投影标签容器 -->
+<div id="labels-layer"></div>
+
+<!-- 底部导航控制条（不显示 Q&A 按钮，保持投影端纯净） -->
+<div id="bottom-hud">
+  <div class="hud-group">
+    <button class="hud-btn" onclick="prevStop()">← 上一幕</button>
+    <button class="hud-btn" onclick="nextStop()">下一幕 →</button>
+    <span id="page-counter" style="margin-left:8px;font-weight:700;color:var(--accent);">01 / 06</span>
+  </div>
+  <div class="hud-group">
+    <button class="hud-btn" onclick="toggleToc()">目录 (G)</button>
+    <button class="hud-btn" onclick="toggleNotes()">提词器 (N)</button>
+    <button class="hud-btn" onclick="toggleFull()">全屏 (F)</button>
+  </div>
+</div>
+<div id="progress-rail"><div id="progress-bar"></div></div>
+
+<!-- 提词器抽屉 -->
+<div id="notes-drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <span style="font-weight:800;color:var(--accent);" id="notes-tag"></span>
+    <span style="font-size:12.5px;color:#ccc;" id="notes-time"></span>
+  </div>
+  <div style="font-size:16px;line-height:1.72;" id="notes-text"></div>
+</div>
+
+<!-- 全局目录弹窗 -->
+<div class="modal-mask" id="toc-modal" onclick="if(event.target===this)toggleToc()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="font-size:22px;color:var(--accent);">全局幕次导航</h3>
+      <button class="hud-btn" onclick="toggleToc()">关闭 (Esc)</button>
+    </div>
+    <div class="toc-grid" id="toc-grid"></div>
+  </div>
+</div>
+
+<!-- 隐蔽应急 Q&A 弹窗（仅键盘 Q 键唤出） -->
+<div class="modal-mask" id="qa-modal" onclick="if(event.target===this)toggleQa()">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <h3 style="font-size:22px;color:var(--accent);">应急 Q&amp;A 备查库（仅按 Q 键唤出）</h3>
+      <button class="hud-btn" onclick="toggleQa()">关闭 (Esc)</button>
+    </div>
+    <div id="qa-list"></div>
+  </div>
+</div>
+
+<script>
+const _BUILD_SIG = "UEtVLU1QQS1BSS1TSEFSRXxjb21tdW5pdHk95YyX5aSnTVBBIEFJ56S+576kfHNraWxsPWNpbmVtYXRpYy0zZC1wcmVzZW50YXRpb258bGljZW5zZT3lvIDmupDliIbkuqvvvIzmrKLov47lrabkuaDkuqTmtYHvvIzkuKXnpoHmnKrnu4/mjojmnYPllYbnlKjmiJbkuozmrKHlgJLljZY=";
+__THREE_JS__
+</script>
+<script>
+const DECK = __CONFIG_JSON__;
+
+/* —— 读取 URL 参数（用于主题覆盖与自动化多幕验收） —— */
+const URL_PARAMS = new URLSearchParams(window.location.search);
+const THEME_NAMES = ['crimson-gold', 'indigo-cyan', 'emerald-gold', 'obsidian-amber'];
+const THEME_PALETTES = {
+  'crimson-gold':   { bg: 0x070305, primary: 0xd9262e, accent: 0xffd97d, secondary: 0x58b8ff, tertiary: 0x4ee6b2, fog: 0x090406 },
+  'indigo-cyan':    { bg: 0x04070f, primary: 0x3b82f6, accent: 0x67e8f9, secondary: 0x818cf8, tertiary: 0x34d399, fog: 0x050914 },
+  'emerald-gold':   { bg: 0x030a08, primary: 0x10b981, accent: 0xfbbf24, secondary: 0x38bdf8, tertiary: 0x6ee7b7, fog: 0x040d0a },
+  'obsidian-amber': { bg: 0x060608, primary: 0xf59e0b, accent: 0xfcd34d, secondary: 0x93c5fd, tertiary: 0x86efac, fog: 0x08080b },
+};
+const activeTheme = THEME_NAMES.includes(URL_PARAMS.get('theme'))
+  ? URL_PARAMS.get('theme')
+  : (THEME_NAMES.includes(DECK.theme) ? DECK.theme : 'crimson-gold');
+const PAL = THEME_PALETTES[activeTheme];
+document.body.setAttribute('data-theme', activeTheme);
+document.title = DECK.meta.title || '3D 交互演讲演示';
+
+/* —— 填充文本与 UI —— */
+function setHTML(id, v) { const el = document.getElementById(id); if (el) el.innerHTML = v; }
+function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
+
+setText('brand-name', DECK.meta.brandName || '3D 交互演讲');
+setText('top-tag', DECK.meta.topTag || 'INTERACTIVE 3D PRESENTATION');
+if (DECK.meta.logoDataUrl) {
+  const logoEl = document.getElementById('top-logo');
+  logoEl.src = DECK.meta.logoDataUrl;
+  logoEl.style.display = 'block';
+  document.getElementById('brand-glyph').style.display = 'none';
+}
+
+setText('s1-kicker', DECK.cover.kicker || '3D INTERACTIVE DECK');
+setHTML('s1-title', DECK.cover.titleHtml || DECK.meta.title);
+setText('s1-subtitle', DECK.cover.subtitle || '');
+setText('s1-presenter', DECK.cover.presenter || '主讲人');
+setText('s1-date', DECK.cover.date || '');
+setHTML('s1-metrics', (DECK.cover.metrics || []).map(m =>
+  `<div class="m-item"><div class="m-val">${m.value}</div><div class="m-lbl">${m.label}</div></div>`
+).join(''));
+
+setText('s2-kicker', DECK.timeline.kicker || '01 · 演进脉络');
+setHTML('s2-title', DECK.timeline.titleHtml || '关键演进历程');
+setText('s2-sub', DECK.timeline.subtitle || '');
+setText('s2-kpi-title', (DECK.timeline.kpiPanel && DECK.timeline.kpiPanel.title) || '核心体量全景');
+setHTML('s2-kpi-top', ((DECK.timeline.kpiPanel && DECK.timeline.kpiPanel.topCards) || []).map(k =>
+  `<div class="scale-kpi"><div class="k-num">${k.value}</div><div class="k-lbl">${k.label}</div><div class="k-sub">${k.sub || ''}</div></div>`
+).join(''));
+setHTML('s2-kpi-bottom', ((DECK.timeline.kpiPanel && DECK.timeline.kpiPanel.bars) || []).map(b =>
+  `<div class="scale-pillar"><div class="p-head"><span class="p-title">${b.label}</span><span class="p-val">${b.value}</span></div>` +
+  `<div class="scale-bar-rail"><div class="scale-bar-fill" data-pct="${b.pct || 70}"></div></div>` +
+  `<div class="p-sub">${b.sub || ''}</div></div>`
+).join(''));
+
+setText('s3-kicker', DECK.comparison.kicker || '02 · 数据对比');
+setHTML('s3-title', DECK.comparison.titleHtml || '横向数据对比');
+setText('s3-sub', DECK.comparison.subtitle || '');
+
+setText('s4-kicker', DECK.simulation.kicker || '03 · 机制推演');
+setHTML('s4-title', DECK.simulation.titleHtml || '阻力成本与流动推演');
+setText('s4-panel-title', DECK.simulation.panelTitle || '核心阻滞机制');
+setText('s4-slider-label', DECK.simulation.sliderLabel || '摩擦阻力系数');
+setHTML('s4-points', (DECK.simulation.mechanisms || []).map((m, i) =>
+  `<li class="click-item" onclick="selectS4Mech(${i})"><b>${m.title}</b><div style="font-size:13px;color:#d6cfc7;margin-top:2px;">${m.brief}</div></li>`
+).join(''));
+
+setText('s5-kicker', DECK.conclusion.kicker || '04 · 结论与路线图');
+setHTML('s5-title', DECK.conclusion.titleHtml || '核心结论与三步走建议');
+setText('s5-sub', DECK.conclusion.subtitle || '');
+setHTML('s5-cards', (DECK.conclusion.roadmap || []).map(r =>
+  `<div class="scrim-card"><div class="card-phase">${r.phase}</div><div class="card-h">${r.title}</div><div class="card-p">${r.detail}</div></div>`
+).join(''));
+setText('s5-source', DECK.conclusion.sourceNote || '');
+
+/* —— 初始化 WebGL —— */
+let renderer, scene, camera;
+try {
+  const canvas = document.getElementById('gl-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+} catch (err) {
+  document.getElementById('webgl-fallback').classList.add('show');
+  throw err;
+}
+
+scene = new THREE.Scene();
+scene.background = new THREE.Color(PAL.bg);
+scene.fog = new THREE.FogExp2(PAL.fog, 0.011);
+
+camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 400);
+camera.position.set(0, 0, 26);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const keyLight = new THREE.DirectionalLight(PAL.accent, 1.35);
+keyLight.position.set(16, 26, 24);
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(PAL.secondary, 0.9);
+rimLight.position.set(-22, 10, -14);
+scene.add(rimLight);
+const fillLight = new THREE.PointLight(PAL.primary, 1.2, 120);
+fillLight.position.set(0, 14, 16);
+scene.add(fillLight);
+
+/* —— 全局深空星河 —— */
+const starN = 1100;
+const starPos = new Float32Array(starN * 3);
+for (let i = 0; i < starN; i++) {
+  starPos[i * 3]     = (Math.random() - 0.5) * 180;
+  starPos[i * 3 + 1] = (Math.random() - 0.5) * 110;
+  starPos[i * 3 + 2] = -15 - Math.random() * 140;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.42, transparent: true, opacity: 0.72 })));
+
+const labelsLayer = document.getElementById('labels-layer');
+function mkLabel(html, clickable = false) {
+  const d = document.createElement('div');
+  d.className = 'label-3d' + (clickable ? ' clickable' : '');
+  d.innerHTML = html;
+  labelsLayer.appendChild(d);
+  return d;
+}
+
+/* —— 通用 3D 资产工厂 —— */
+function makeCrystalPillar(w, h, colorHex) {
+  const grp = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex, emissive: colorHex, emissiveIntensity: 0.42,
+    transparent: true, opacity: 0.84, roughness: 0.14, metalness: 0.35
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), mat);
+  mesh.position.y = h / 2;
+  grp.add(mesh);
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.04, h + 0.04, w + 0.04)),
+    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+  );
+  edge.position.y = h / 2;
+  grp.add(edge);
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(w * 0.88, w * 1.02, 0.24, 16),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.48 })
+  );
+  base.position.y = 0.12;
+  grp.add(base);
+  return { grp, mesh, mat };
+}
+
+function makeCar(bodyHex) {
+  const car = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.26, metalness: 0.6 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.32, 0.76), bodyMat);
+  base.position.y = 0.25; car.add(base);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.28, 0.68), new THREE.MeshStandardMaterial({ color: 0x101827, roughness: 0.12, metalness: 0.88 }));
+  cabin.position.set(-0.05, 0.52, 0); car.add(cabin);
+  const wGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.12, 10); wGeo.rotateX(Math.PI / 2);
+  const wMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+  [[-0.44, 0.39], [0.44, 0.39], [-0.44, -0.39], [0.44, -0.39]].forEach(([wx, wz]) => {
+    const wh = new THREE.Mesh(wGeo, wMat); wh.position.set(wx, 0.13, wz); car.add(wh);
+  });
+  const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff5c0 });
+  const tlMat = new THREE.MeshBasicMaterial({ color: 0xff3030 });
+  [0.22, -0.22].forEach(lz => {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.14), hlMat); hl.position.set(0.75, 0.26, lz); car.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.14), tlMat); tl.position.set(-0.75, 0.26, lz); car.add(tl);
+  });
+  return car;
+}
+
+function makeWindowTex(accentHexStr) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0e131e'; g.fillRect(0, 0, 128, 256);
+  for (let y = 14; y < 246; y += 16) {
+    for (let x = 12; x < 118; x += 18) {
+      const r = Math.random();
+      if (r > 0.42) {
+        g.fillStyle = r > 0.8 ? accentHexStr : 'rgba(255,235,180,0.72)';
+        g.fillRect(x, y, 10, 7);
+      }
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeCityCluster(accentHex) {
+  const grp = new THREE.Group();
+  const hexCss = '#' + accentHex.toString(16).padStart(6, '0');
+  const tex = makeWindowTex(hexCss);
+  const pad = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.0, 5.4, 0.36, 28),
+    new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.65, metalness: 0.45 })
+  );
+  pad.position.y = -0.18; grp.add(pad);
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(5.1, 0.07, 8, 48),
+    new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.8 })
+  );
+  rim.rotation.x = Math.PI / 2; grp.add(rim);
+  const specs = [
+    [0, 0, 1.7, 6.4, 1.7], [-2.1, 0.7, 1.25, 4.3, 1.25], [2.1, -0.5, 1.35, 4.9, 1.35],
+    [-1.2, -2.0, 1.15, 3.5, 1.15], [1.5, 1.9, 1.1, 3.1, 1.1], [-2.9, -1.2, 1.0, 2.5, 1.0],
+    [2.8, 1.2, 0.95, 2.8, 0.95], [0.2, 2.9, 1.2, 2.2, 1.0], [-0.4, -3.1, 1.15, 2.1, 1.05],
+  ];
+  specs.forEach(([x, z, w, h, d], idx) => {
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.5 });
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    b.position.set(x, h / 2, z); grp.add(b);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w * 0.64, 0.32, d * 0.64), new THREE.MeshBasicMaterial({ color: accentHex }));
+    crown.position.set(x, h + 0.16, z); grp.add(crown);
+    if (idx === 0) {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 2.0, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      sp.position.set(x, h + 1.25, z); grp.add(sp);
+    }
+  });
+  return grp;
+}
+
+/* —— 6 幕场景组与相机目标 —— */
+const SCENE_GROUPS = [];
+const STOPS = [
+  { name: '破壁开场', part: '开场彩蛋', cam: [0, 0, 22],      look: [0, 0, 0] },
+  { name: '封面总览', part: '封面',     cam: [0, 1.4, 27],    look: [0, 0.2, 0] },
+  { name: '演进脉络', part: '01 · 历程', cam: [0, 4.8, 26.5],  look: [0, 1.6, 0] },
+  { name: '数据对比', part: '02 · 对比', cam: [0, 7.2, 31.5],  look: [0, 3.8, 0] },
+  { name: '机制推演', part: '03 · 推演', cam: [2.4, 8.8, 31.5], look: [3.2, 0.6, 0] },
+  { name: '结论展望', part: '04 · 结论', cam: [0, 8.6, 28.5],  look: [0, 1.5, 0] },
+];
+
+/* ========== STOP 0：沉闷白底传统 PPT → 40 块 3D 碎裂破壁 ========== */
+const g0 = new THREE.Group();
+scene.add(g0); SCENE_GROUPS.push(g0);
+function makeBoringSlideTex() {
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = '#1e3a8a'; g.fillRect(0, 0, 1280, 118);
+  g.fillStyle = '#cbd5e1'; g.fillRect(0, 668, 1280, 52);
+  g.fillStyle = '#ffffff'; g.font = 'bold 42px Microsoft YaHei, PingFang SC, sans-serif';
+  g.fillText(DECK.meta.boringTitle || DECK.meta.title, 72, 74);
+  g.fillStyle = '#1e293b'; g.font = 'bold 30px Microsoft YaHei, PingFang SC, sans-serif';
+  g.fillText('汇报提纲（传统静态幻灯片示例）', 72, 200);
+  g.fillStyle = '#475569'; g.font = '26px Microsoft YaHei, PingFang SC, sans-serif';
+  const bullets = DECK.meta.boringBullets || [
+    '•  一、研究背景与核心问题界定',
+    '•  二、政策/行业演进阶段与现状数据',
+    '•  三、关键阻力机制与影响效应分析',
+    '•  四、优化路径与未来行动建议',
+  ];
+  bullets.forEach((b, i) => g.fillText(b, 86, 278 + i * 68));
+  g.fillStyle = '#94a3b8'; g.font = '22px Microsoft YaHei, PingFang SC, sans-serif';
+  g.fillText(DECK.meta.boringFooter || `${DECK.cover.presenter || '汇报人'}   |   ${DECK.cover.date || ''}   |   第 1 页 / 共 20 页`, 72, 702);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+const boringTex = makeBoringSlideTex();
+const shards = [];
+const COLS = 8, ROWS = 5, SW = 24, SH = 13.5;
+for (let r = 0; r < ROWS; r++) {
+  for (let c = 0; c < COLS; c++) {
+    const pw = SW / COLS, ph = SH / ROWS;
+    const geo = new THREE.PlaneGeometry(pw, ph);
+    const uv = geo.attributes.uv;
+    const u0 = c / COLS, u1 = (c + 1) / COLS;
+    const v0 = 1 - (r + 1) / ROWS, v1 = 1 - r / ROWS;
+    uv.setXY(0, u0, v1); uv.setXY(1, u1, v1); uv.setXY(2, u0, v0); uv.setXY(3, u1, v0);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: boringTex, side: THREE.DoubleSide }));
+    const bx = -SW / 2 + (c + 0.5) * pw;
+    const by = SH / 2 - (r + 0.5) * ph;
+    m.position.set(bx, by, 0);
+    const ang = Math.atan2(by, bx) + (Math.random() - 0.5) * 0.5;
+    const spd = 16 + Math.random() * 24;
+    shards.push({
+      mesh: m, bx, by,
+      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd + (Math.random() - 0.4) * 8,
+      vz: 18 + Math.random() * 34,
+      rx: (Math.random() - 0.5) * 9, ry: (Math.random() - 0.5) * 9, rz: (Math.random() - 0.5) * 7,
+    });
+    g0.add(m);
+  }
+}
+
+/* ========== STOP 1：3D 宇宙封面双环能量核 ========== */
+const g1 = new THREE.Group();
+scene.add(g1); SCENE_GROUPS.push(g1);
+const ring1 = new THREE.Mesh(
+  new THREE.TorusGeometry(9.6, 0.08, 12, 96),
+  new THREE.MeshBasicMaterial({ color: PAL.accent, transparent: true, opacity: 0.45 })
+);
+ring1.rotation.x = Math.PI * 0.36; g1.add(ring1);
+const ring2 = new THREE.Mesh(
+  new THREE.TorusGeometry(12.8, 0.05, 10, 96),
+  new THREE.MeshBasicMaterial({ color: PAL.secondary, transparent: true, opacity: 0.35 })
+);
+ring2.rotation.x = -Math.PI * 0.28; ring2.rotation.y = Math.PI * 0.14; g1.add(ring2);
+const ring3 = new THREE.Mesh(
+  new THREE.TorusGeometry(7.2, 0.04, 10, 72),
+  new THREE.MeshBasicMaterial({ color: PAL.primary, transparent: true, opacity: 0.55 })
+);
+ring3.rotation.y = Math.PI * 0.22; g1.add(ring3);
+
+/* ========== STOP 2：时间轴演进发光水晶柱 ========== */
+const g2 = new THREE.Group();
+scene.add(g2); SCENE_GROUPS.push(g2);
+const timelineNodes = DECK.timeline.nodes || [];
+const s2Pillars = [], s2Labels = [];
+const s2Gap = Math.min(4.2, 22 / Math.max(timelineNodes.length, 1));
+const s2StartX = -((timelineNodes.length - 1) * s2Gap) / 2;
+const railGeo = new THREE.BoxGeometry((timelineNodes.length - 1) * s2Gap + 3.0, 0.14, 0.6);
+const rail = new THREE.Mesh(railGeo, new THREE.MeshBasicMaterial({ color: PAL.accent, transparent: true, opacity: 0.5 }));
+rail.position.set(0, -2.5, 0); g2.add(rail);
+const s2Floor = new THREE.Mesh(
+  new THREE.GridHelper(36, 18, PAL.accent, 0x262936).geometry,
+  new THREE.LineBasicMaterial({ color: PAL.accent, transparent: true, opacity: 0.16 })
+);
+s2Floor.position.y = -2.55; g2.add(new THREE.GridHelper(36, 18, PAL.accent, 0x2a2f3d));
+g2.children[g2.children.length - 1].position.y = -2.56;
+g2.remove(s2Floor);
+
+const s2NodeBtns = document.getElementById('s2-node-btns');
+timelineNodes.forEach((nd, i) => {
+  const x = s2StartX + i * s2Gap;
+  const h = 2.0 + (i / Math.max(timelineNodes.length - 1, 1)) * 4.4;
+  const col = (i === timelineNodes.length - 1) ? PAL.accent : (i % 2 === 0 ? PAL.primary : PAL.secondary);
+  const p = makeCrystalPillar(1.25, h, col);
+  p.grp.position.set(x, -2.5, 0); g2.add(p.grp);
+  s2Pillars.push({ ...p, x, h });
+  const lbl = mkLabel(`<div class="l3-pill"><div class="l3-title">${nd.year}</div><div class="l3-val">${nd.short}</div></div>`, true);
+  lbl.onclick = () => focusS2Node(i);
+  s2Labels.push({ el: lbl, anchor: new THREE.Vector3(x, -2.5 + h + 0.55, 0) });
+
+  const b = document.createElement('button');
+  b.className = 'action-btn ghost sm';
+  b.textContent = nd.year;
+  b.onclick = () => focusS2Node(i);
+  s2NodeBtns.appendChild(b);
+});
+const kpiBtn = document.createElement('button');
+kpiBtn.className = 'action-btn sm';
+kpiBtn.textContent = '📊 展开核心体量看板';
+kpiBtn.onclick = () => setS2View(1);
+s2NodeBtns.appendChild(kpiBtn);
+
+let s2SubView = 0, s2FocusIdx = -1;
+function focusS2Node(idx) {
+  s2SubView = 0; s2FocusIdx = idx;
+  document.getElementById('s2-scale-panel').classList.remove('show');
+  const nd = timelineNodes[idx], p = s2Pillars[idx];
+  camLookTarget.set(p.x + 1.8, -2.5 + p.h * 0.65, 0);
+  camPosTarget.set(p.x - 1.5, -2.5 + p.h * 0.8 + 1.8, 12.2);
+  setText('s2d-year', nd.year);
+  setText('s2d-title', nd.title);
+  setText('s2d-tag', nd.tag || '关键节点');
+  setText('s2d-body', nd.detail);
+  document.getElementById('s2-detail-card').classList.add('show');
+  s2Labels.forEach((it, j) => it.el.classList.toggle('selected', j === idx));
+  Array.from(s2NodeBtns.children).forEach((btn, j) => btn.classList.toggle('active-step', j === idx));
+}
+function closeS2Detail() {
+  s2FocusIdx = -1;
+  document.getElementById('s2-detail-card').classList.remove('show');
+  s2Labels.forEach(it => it.el.classList.remove('selected'));
+  Array.from(s2NodeBtns.children).forEach(btn => btn.classList.remove('active-step'));
+  camPosTarget.set(...STOPS[2].cam);
+  camLookTarget.set(...STOPS[2].look);
+}
+function setS2View(v) {
+  s2SubView = v;
+  if (v === 1) {
+    closeS2Detail();
+    document.getElementById('s2-scale-panel').classList.add('show');
+    setTimeout(() => {
+      document.querySelectorAll('.scale-bar-fill').forEach(el => { el.style.width = (el.dataset.pct || 70) + '%'; });
+    }, 120);
+  } else {
+    document.getElementById('s2-scale-panel').classList.remove('show');
+  }
+}
+
+/* ========== STOP 3：多指标数据对比水晶柱 + 全息均值光幕 ========== */
+const g3 = new THREE.Group();
+scene.add(g3); SCENE_GROUPS.push(g3);
+const cmpItems = DECK.comparison.items || [];
+const avgVal = Number(DECK.comparison.averageValue || 70);
+const avgLabelText = DECK.comparison.averageLabel || `均值 ${avgVal}${DECK.comparison.unit || ''}`;
+const unitStr = DECK.comparison.unit || '%';
+const maxVal = Math.max(avgVal * 1.25, ...cmpItems.map(it => Number(it.value || 0)), 1);
+const hScale = 6.6 / maxVal;
+const avgY = avgVal * hScale - 2.0;
+
+const g3Grid = new THREE.GridHelper(32, 16, PAL.accent, 0x2a2f3d);
+g3Grid.position.y = -2.0; g3.add(g3Grid);
+
+const s3Gap = Math.min(3.5, 21 / Math.max(cmpItems.length, 1));
+const s3StartX = -((cmpItems.length - 1) * s3Gap) / 2;
+const s3PickMeshes = [], s3Labels = [];
+cmpItems.forEach((it, i) => {
+  const val = Number(it.value || 0);
+  const h = Math.max(0.5, val * hScale);
+  const x = s3StartX + i * s3Gap;
+  const col = val > avgVal * 1.04 ? PAL.primary : (val < avgVal * 0.96 ? PAL.secondary : PAL.accent);
+  const p = makeCrystalPillar(1.45, h, col);
+  p.grp.position.set(x, -2.0, 0);
+  p.mesh.userData.itemIndex = i;
+  g3.add(p.grp);
+  s3PickMeshes.push(p.mesh);
+  const lbl = mkLabel(`<div class="l3-pill"><div class="l3-title">${it.name}</div><div class="l3-val">${val}${unitStr}</div></div>`, true);
+  lbl.onclick = () => showS3Card(i);
+  s3Labels.push({ el: lbl, anchor: new THREE.Vector3(x, -2.0 + h + 0.55, 0) });
+});
+
+// 全息均值光幕
+const avgPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(s3Gap * cmpItems.length + 2.8, 4.4),
+  new THREE.MeshBasicMaterial({ color: PAL.accent, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+);
+avgPlane.rotation.x = Math.PI / 2;
+avgPlane.position.set(0, avgY, 0);
+g3.add(avgPlane);
+const avgBorder = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.PlaneGeometry(s3Gap * cmpItems.length + 2.8, 4.4)),
+  new THREE.LineBasicMaterial({ color: PAL.accent, transparent: true, opacity: 0.78 })
+);
+avgBorder.rotation.x = Math.PI / 2;
+avgBorder.position.set(0, avgY, 0);
+g3.add(avgBorder);
+const avgLbl = mkLabel(`<div class="l3-pill" style="border-color:var(--accent);"><div class="l3-val">${avgLabelText}</div></div>`);
+
+function showS3Card(idx) {
+  const it = cmpItems[idx]; if (!it) return;
+  setText('s3h-name', it.name);
+  setText('s3h-val', `${it.value}${unitStr}`);
+  setText('s3h-note', it.note || '');
+  document.getElementById('s3-hover').classList.add('show');
+}
+
+/* ========== STOP 4：参数滑块连续推演模型（势阱 + 阻力墙 + 10 辆车） ========== */
+const g4 = new THREE.Group();
+scene.add(g4); SCENE_GROUPS.push(g4);
+const wellGeo = new THREE.PlaneGeometry(24, 14, 36, 22);
+wellGeo.rotateX(-Math.PI / 2);
+const wellOrig = new Float32Array(wellGeo.attributes.position.array);
+const wellMesh = new THREE.Mesh(wellGeo, new THREE.MeshBasicMaterial({ color: PAL.secondary, wireframe: true, transparent: true, opacity: 0.34 }));
+wellMesh.position.set(4.5, -2.6, 0);
+g4.add(wellMesh);
+
+const deck4 = new THREE.Mesh(
+  new THREE.BoxGeometry(19.5, 0.25, 5.4),
+  new THREE.MeshStandardMaterial({ color: 0x181c28, roughness: 0.6, metalness: 0.5 })
+);
+deck4.position.set(5.2, -2.25, 0); g4.add(deck4);
+
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 0.72, transparent: true, opacity: 0.72 });
+const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.2, 6.2), wallMat);
+wallMesh.position.set(6.2, -2.2, 0); g4.add(wallMesh);
+
+// 左侧原点基座 & 右侧目标城市群（整体右移避开左侧机理面板）
+const originCity = makeCrystalPillar(2.4, 3.8, PAL.secondary);
+originCity.grp.position.set(-2.5, -2.2, 0); g4.add(originCity.grp);
+const targetCity = makeCrystalPillar(2.6, 5.6, PAL.tertiary);
+targetCity.grp.position.set(13.8, -2.2, 0); g4.add(targetCity.grp);
+g4.position.set(0.2, 0, 0);
+
+const lblOrigin4 = mkLabel(`<div class="l3-pill"><div class="l3-title">${DECK.simulation.originLabel || '起点池'}</div></div>`);
+const lblTarget4 = mkLabel(`<div class="l3-pill" style="border-color:var(--tertiary);"><div class="l3-title">${DECK.simulation.targetLabel || '目标池'}</div></div>`);
+
+const carColors = [0xf8fafc, 0xfbbf24, 0x38bdf8, 0xf87171, 0x34d399, 0xc084fc, 0xfb923c, 0xe2e8f0, 0x2dd4bf, 0xfacc15];
+const s4Cars = [];
+for (let i = 0; i < 10; i++) {
+  const car = makeCar(carColors[i % carColors.length]);
+  const laneZ = -1.7 + (i % 3) * 1.7;
+  const gain = 42 + i * 10.5;
+  const slotX = -0.5 + (i % 5) * 1.15;
+  g4.add(car);
+  s4Cars.push({ car, laneZ, gain, slotX, x: slotX, phase: i * 0.8 });
+}
+
+let costVal = 48, passRatio = 0.6;
+function updateCostSlider(v) {
+  costVal = Number(v);
+  let passed = 0;
+  s4Cars.forEach(c => { if (c.gain > 30 + costVal) passed++; });
+  passRatio = passed / s4Cars.length;
+  const pct = Math.round(passRatio * 100);
+  const tag = pct >= 80 ? '高度畅通' : (pct >= 40 ? '部分阻滞' : (pct > 0 ? '严重阻塞' : '临界锁死'));
+  setText('cost-readout', `${tag} · 通过 ${pct}%`);
+}
+updateCostSlider(48);
+
+function selectS4Mech(idx) {
+  const m = (DECK.simulation.mechanisms || [])[idx]; if (!m) return;
+  Array.from(document.querySelectorAll('#s4-points .click-item')).forEach((el, i) => el.classList.toggle('active', i === idx));
+  setText('s4d-title', m.title);
+  setText('s4d-desc', m.detail);
+  const steps = m.chain || ['因', '传导', '果'];
+  document.getElementById('s4d-chain').innerHTML = steps.map((s, i) =>
+    `<span class="logic-step">${s}</span>` + (i < steps.length - 1 ? '<span class="logic-arrow">→</span>' : '')
+  ).join('');
+  document.getElementById('s4-detail-card').classList.add('show');
+}
+function closeS4Detail() {
+  document.getElementById('s4-detail-card').classList.remove('show');
+  document.querySelectorAll('#s4-points .click-item').forEach(el => el.classList.remove('active'));
+}
+
+/* ========== STOP 5：未来双都市群 + 高速光轨列车 ========== */
+const g5 = new THREE.Group();
+scene.add(g5); SCENE_GROUPS.push(g5);
+const cityA = makeCityCluster(PAL.primary); cityA.position.set(-9.5, -1.6, 0); g5.add(cityA);
+const cityB = makeCityCluster(PAL.accent);  cityB.position.set( 9.5, -1.6, 0); g5.add(cityB);
+
+const bridgeDeck = new THREE.Mesh(
+  new THREE.BoxGeometry(22.0, 0.32, 2.2),
+  new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 })
+);
+bridgeDeck.position.set(0, -1.2, 0); g5.add(bridgeDeck);
+const bridgeLine = new THREE.Mesh(
+  new THREE.BoxGeometry(22.0, 0.08, 0.24),
+  new THREE.MeshBasicMaterial({ color: PAL.accent })
+);
+bridgeLine.position.set(0, -1.0, 0); g5.add(bridgeLine);
+
+// 穿梭高铁光列
+const train = new THREE.Group();
+const trBody = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.56, 0.66), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18, metalness: 0.5 }));
+trBody.position.y = 0.34; train.add(trBody);
+const trStripe = new THREE.Mesh(new THREE.BoxGeometry(4.84, 0.12, 0.68), new THREE.MeshBasicMaterial({ color: PAL.primary }));
+trStripe.position.y = 0.28; train.add(trStripe);
+train.position.set(0, -1.0, 0); g5.add(train);
+
+// 弧形能量航线
+const arcCurve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-9.5, 4.8, 0), new THREE.Vector3(0, 9.8, -1.5), new THREE.Vector3(9.5, 4.8, 0));
+const arcGeo = new THREE.BufferGeometry().setFromPoints(arcCurve.getPoints(48));
+g5.add(new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: PAL.tertiary, transparent: true, opacity: 0.7 })));
+const shuttleOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshBasicMaterial({ color: PAL.accent }));
+g5.add(shuttleOrb);
+
+/* —— 导航、目录、提词器、应急 Q&A —— */
+let currStop = 0, prevStopIdx = 0, shatterAmt = 0;
+let camPosTarget = new THREE.Vector3(...STOPS[0].cam);
+let camLookTarget = new THREE.Vector3(...STOPS[0].look);
+let camCurrLook = new THREE.Vector3(...STOPS[0].look);
+let orbitYaw = 0, orbitPitch = 0, zoomTarget = 1.0, zoomFactor = 1.0;
+let fontScale = 1.0, hoveredS3 = -1;
+
+const tocGrid = document.getElementById('toc-grid');
+STOPS.forEach((st, i) => {
+  const cell = document.createElement('div');
+  cell.className = 'toc-cell';
+  cell.innerHTML = `<div style="font-size:12px;color:var(--accent);font-weight:700;">0${i + 1} · ${st.part}</div><div style="font-size:17px;font-weight:800;margin-top:4px;">${st.name}</div>`;
+  cell.onclick = () => { goStop(i); toggleToc(); };
+  tocGrid.appendChild(cell);
+});
+
+const qaListEl = document.getElementById('qa-list');
+(DECK.qa || []).forEach(q => {
+  const d = document.createElement('div');
+  d.className = 'qa-item';
+  d.innerHTML = `<div style="font-weight:800;color:var(--accent);margin-bottom:6px;">${q.q}</div><div style="font-size:15px;color:#fff;margin-bottom:5px;">结论：${q.short}</div><div style="font-size:14px;color:#d6cfc7;line-height:1.6;">${q.detail}</div>`;
+  qaListEl.appendChild(d);
+});
+
+function goStop(idx) {
+  idx = Math.max(0, Math.min(STOPS.length - 1, idx));
+  prevStopIdx = currStop;
+  currStop = idx;
+  orbitYaw = 0; orbitPitch = 0; zoomTarget = 1.0;
+  document.getElementById('zoom-pct').textContent = '100%';
+  camPosTarget.set(...STOPS[idx].cam);
+  camLookTarget.set(...STOPS[idx].look);
+
+  document.getElementById('top-bar').classList.toggle('show', idx > 0);
+  document.getElementById('zoom-widget').classList.toggle('show', idx > 0);
+  setText('top-part', STOPS[idx].part);
+  setText('page-counter', `0${idx + 1} / 0${STOPS.length}`);
+  document.getElementById('progress-bar').style.width = `${(idx / (STOPS.length - 1)) * 100}%`;
+
+  const ovMap = {
+    0: ['s0-overlay'],
+    1: ['s1-overlay'],
+    2: ['s2-overlay'],
+    3: ['s3-overlay'],
+    4: ['s4-top-overlay', 's4-overlay'],
+    5: ['s5-top-overlay', 's5-overlay'],
+  };
+  document.querySelectorAll('.scene-text').forEach(el => el.classList.remove('active'));
+  (ovMap[idx] || []).forEach(id => document.getElementById(id).classList.add('active'));
+
+  document.getElementById('s2-ctrl').classList.toggle('show', idx === 2);
+  document.getElementById('s4-ctrl').classList.toggle('show', idx === 4);
+  if (idx !== 2) { closeS2Detail(); document.getElementById('s2-scale-panel').classList.remove('show'); s2SubView = 0; }
+  if (idx !== 3) { document.getElementById('s3-hover').classList.remove('show'); hoveredS3 = -1; }
+  if (idx !== 4) { closeS4Detail(); }
+
+  // 提词器同步
+  const nt = (DECK.notes || [])[idx] || { tag: STOPS[idx].name, time: '', text: '暂无本幕提词。' };
+  setText('notes-tag', nt.tag); setText('notes-time', nt.time); setText('notes-text', nt.text);
+  Array.from(tocGrid.children).forEach((el, i) => el.classList.toggle('curr', i === idx));
+}
+function nextStop() { goStop(currStop + 1); }
+function prevStop() { goStop(currStop - 1); }
+function toggleToc() { document.getElementById('toc-modal').classList.toggle('open'); }
+function toggleQa()  { document.getElementById('qa-modal').classList.toggle('open'); }
+function toggleNotes() { document.getElementById('notes-drawer').classList.toggle('open'); }
+function toggleFull() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+}
+function adjustZoom(delta) {
+  zoomTarget = Math.max(0.55, Math.min(1.65, zoomTarget + delta));
+  document.getElementById('zoom-pct').textContent = Math.round((1 / zoomTarget) * 100) + '%';
+}
+function adjustFont(delta) {
+  fontScale = Math.max(0.85, Math.min(1.4, Math.round((fontScale + delta) * 100) / 100));
+  document.documentElement.style.setProperty('--fs', fontScale);
+  document.getElementById('font-pct').textContent = Math.round(fontScale * 100) + '%';
+}
+function resetView() {
+  orbitYaw = 0; orbitPitch = 0; zoomTarget = 1.0; fontScale = 1.0;
+  document.documentElement.style.setProperty('--fs', '1');
+  document.getElementById('zoom-pct').textContent = '100%';
+  document.getElementById('font-pct').textContent = '100%';
+  camPosTarget.set(...STOPS[currStop].cam);
+  camLookTarget.set(...STOPS[currStop].look);
+}
+
+/* —— 鼠标拖拽绕轨、滚轮缩放与射线拾取 —— */
+let dragActive = false, lastX = 0, lastY = 0;
+const mouseNDC = new THREE.Vector2(0, 0);
+let hasMovedMouse = false;
+const raycaster = new THREE.Raycaster();
+const glCanvas = document.getElementById('gl-canvas');
+glCanvas.addEventListener('pointerdown', e => { dragActive = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener('pointerup', () => { dragActive = false; });
+window.addEventListener('pointermove', e => {
+  hasMovedMouse = true;
+  mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  if (dragActive && currStop > 0) {
+    orbitYaw   -= (e.clientX - lastX) * 0.0055;
+    orbitPitch = Math.max(-0.45, Math.min(0.65, orbitPitch + (e.clientY - lastY) * 0.0045));
+    lastX = e.clientX; lastY = e.clientY;
+  }
+});
+window.addEventListener('wheel', e => {
+  if (currStop === 0 || document.querySelector('.modal-mask.open')) return;
+  adjustZoom(e.deltaY > 0 ? 0.08 : -0.08);
+}, { passive: true });
+window.addEventListener('keydown', e => {
+  if (e.target && e.target.isContentEditable) return;
+  if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); nextStop(); }
+  else if (e.key === 'ArrowLeft') prevStop();
+  else if (e.key.toLowerCase() === 'g') toggleToc();
+  else if (e.key.toLowerCase() === 'n') toggleNotes();
+  else if (e.key.toLowerCase() === 'q') toggleQa();
+  else if (e.key.toLowerCase() === 'f') toggleFull();
+  else if (e.key === '0') resetView();
+  else if (e.key === 'Escape') {
+    document.getElementById('toc-modal').classList.remove('open');
+    document.getElementById('qa-modal').classList.remove('open');
+    closeS2Detail(); closeS4Detail();
+  }
+});
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* —— 3D 投影标签（含背面剔除与边缘留白保护） —— */
+function projectToDOM(worldVec, el, show) {
+  if (!show) { el.classList.remove('vis'); return; }
+  const v = worldVec.clone().project(camera);
+  if (v.z < -1 || v.z > 1) { el.classList.remove('vis'); return; }
+  const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+  if (sx < 30 || sx > window.innerWidth - 30 || sy < 56 || sy > window.innerHeight - 40) {
+    el.classList.remove('vis'); return;
+  }
+  el.style.left = sx + 'px';
+  el.style.top  = sy + 'px';
+  el.classList.add('vis');
+}
+
+/* —— 支持 ?stop=N 直接跳过动画精准落位（自动化验收必备） —— */
+const initStopRaw = URL_PARAMS.get('stop');
+const initStop = initStopRaw !== null ? Math.max(0, Math.min(STOPS.length - 1, parseInt(initStopRaw, 10) || 0)) : 0;
+goStop(initStop);
+if (initStop > 0) {
+  shatterAmt = 1;
+  camera.position.copy(camPosTarget);
+  camCurrLook.copy(camLookTarget);
+  camera.lookAt(camCurrLook);
+}
+SCENE_GROUPS.forEach((g, idx) => { g.visible = (idx === initStop); });
+
+/* —— 主渲染循环 —— */
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // Stop 0 碎裂推进
+  const targetShatter = currStop > 0 ? 1 : 0;
+  shatterAmt += (targetShatter - shatterAmt) * 0.055;
+  shards.forEach(s => {
+    s.mesh.position.set(s.bx + s.vx * shatterAmt, s.by + s.vy * shatterAmt, s.vz * shatterAmt);
+    s.mesh.rotation.set(s.rx * shatterAmt, s.ry * shatterAmt, s.rz * shatterAmt);
+    s.mesh.material.opacity = Math.max(0, 1 - shatterAmt * 1.15);
+    s.mesh.material.transparent = true;
+  });
+
+  // Stop 1 能量光环旋转
+  ring1.rotation.z = t * 0.16;
+  ring2.rotation.z = -t * 0.11;
+  ring3.rotation.x = Math.sin(t * 0.28) * 0.25;
+  ring3.rotation.z = t * 0.22;
+
+  // Stop 3 鼠标悬停拾取
+  if (currStop === 3 && hasMovedMouse && !dragActive) {
+    raycaster.setFromCamera(mouseNDC, camera);
+    const hits = raycaster.intersectObjects(s3PickMeshes, false);
+    if (hits.length > 0 && hits[0].object.userData.itemIndex !== hoveredS3) {
+      hoveredS3 = hits[0].object.userData.itemIndex;
+      showS3Card(hoveredS3);
+    }
+  }
+
+  // Stop 4 势阱凹陷 + 阻力墙平滑升降 + 10 辆小汽车连续分流
+  const depthFactor = (costVal - 10) / 90;
+  const wp = wellGeo.attributes.position.array;
+  for (let i = 0; i < wp.length; i += 3) {
+    const dist = Math.hypot(wellOrig[i] + 5.2, wellOrig[i + 2]);
+    wp[i + 1] = -Math.exp(-dist * dist / 20) * (0.2 + depthFactor * 4.2);
+  }
+  wellGeo.attributes.position.needsUpdate = true;
+
+  const blockRatio = 1 - passRatio;
+  const wallTargetY = -4.9 + blockRatio * 5.0;
+  wallMesh.position.y += (wallTargetY - wallMesh.position.y) * 0.1;
+  wallMesh.visible = wallMesh.position.y > -4.5;
+  wallMat.opacity = 0.24 + blockRatio * 0.56;
+
+  s4Cars.forEach(c => {
+    const net = c.gain - (30 + costVal);
+    if (net > 0) {
+      c.x += dt * (2.6 + Math.min(4.2, net * 0.08));
+      if (c.x > 13.6) c.x = -2.2;
+      c.car.position.set(c.x, -2.12, c.laneZ);
+    } else {
+      const parkX = Math.min(5.0, c.slotX);
+      c.x += (parkX - c.x) * 0.08;
+      c.car.position.set(c.x + Math.sin(t * 2.5 + c.phase) * 0.04, -2.12, c.laneZ);
+    }
+  });
+
+  // Stop 5 穿梭列车与弧形光球
+  train.position.x = -8.4 + ((t * 4.2) % 16.8);
+  const uOrb = (t * 0.28) % 1;
+  shuttleOrb.position.copy(arcCurve.getPoint(uOrb));
+
+  // 相机平滑绕轨
+  zoomFactor += (zoomTarget - zoomFactor) * 0.09;
+  const desiredPos = camPosTarget.clone();
+  if (currStop > 0) {
+    const offset = desiredPos.clone().sub(camLookTarget);
+    const radius = offset.length() * zoomFactor;
+    const baseYaw = Math.atan2(offset.x, offset.z);
+    const basePitch = Math.asin(Math.max(-0.9, Math.min(0.9, offset.y / offset.length())));
+    const clx = Math.max(-1, Math.min(1, mouseNDC.x));
+    const cly = Math.max(-1, Math.min(1, mouseNDC.y));
+    const mxP = (dragActive || !hasMovedMouse) ? 0 : clx * 0.028;
+    const myP = (dragActive || !hasMovedMouse) ? 0 : cly * 0.018;
+    const fy = baseYaw + orbitYaw + mxP;
+    const fp = Math.max(-0.35, Math.min(0.85, basePitch + orbitPitch + myP));
+    desiredPos.set(
+      camLookTarget.x + radius * Math.cos(fp) * Math.sin(fy),
+      camLookTarget.y + radius * Math.sin(fp),
+      camLookTarget.z + radius * Math.cos(fp) * Math.cos(fy)
+    );
+  }
+  camera.position.lerp(desiredPos, 0.08);
+  camCurrLook.lerp(camLookTarget, 0.09);
+  camera.lookAt(camCurrLook);
+
+  // 严格幕次隔离：仅显示当前幕（破壁过渡期允许同时露出 Stop 0 碎块与 Stop 1 宇宙）
+  const inShatter = (currStop === 1 && prevStopIdx === 0 && shatterAmt < 0.96);
+  SCENE_GROUPS.forEach((g, idx) => {
+    if (idx === 0) { g.visible = (currStop === 0) || inShatter; return; }
+    g.visible = (idx === currStop);
+  });
+
+  // 更新 3D 投影标签
+  s2Labels.forEach((it, idx) => projectToDOM(it.anchor, it.el, currStop === 2 && s2SubView === 0 && (s2FocusIdx < 0 || s2FocusIdx === idx)));
+  s3Labels.forEach(it => projectToDOM(it.anchor, it.el, currStop === 3));
+  projectToDOM(new THREE.Vector3((s3Gap * cmpItems.length) / 2 + 2.4, avgY + 1.3, 0), avgLbl, currStop === 3);
+  projectToDOM(new THREE.Vector3(-2.5 + g4.position.x, 2.2, 0), lblOrigin4, currStop === 4);
+  projectToDOM(new THREE.Vector3(13.8 + g4.position.x, 4.0, 0), lblTarget4, currStop === 4);
+
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+<!-- PKU-MPA-AI | 北大MPA AI社群 原创整理 | 开源分享，欢迎学习交流，严禁未经授权商用或二次倒卖 -->
+<!-- build-sig: UEtVLU1QQS1BSS1TSEFSRXxjb21tdW5pdHk95YyX5aSnTVBBIEFJ56S+576kfHNraWxsPWNpbmVtYXRpYy0zZC1wcmVzZW50YXRpb258bGljZW5zZT3lvIDmupDliIbkuqvvvIzmrKLov47lrabkuaDkuqTmtYHvvIzkuKXnpoHmnKrnu4/mjojmnYPllYbnlKjmiJbkuozmrKHlgJLljZY= -->
+</body>
+</html>

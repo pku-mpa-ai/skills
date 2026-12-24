@@ -12,6 +12,7 @@
 | :--: | :--- | :--- | :--- | :---: | :---: | :---: |
 | 01 | **Mac AI 任务智能防休眠**<br>`mac-ai-smart-awake` | 跑 Antigravity、ChatGPT / Codex 长任务时，2 分钟照常黑屏锁屏、**不插电合盖也能不断网续跑**；任务结束 / 等人工答题自动恢复休眠；电量降至 **20%** 强制休眠保电。 | macOS 12+<br>（实测兼容 macOS 26/27）<br>Amphetamine 6.0+ | [查看 PDF](docs/Mac-AI任务智能防休眠-Skill使用说明书.pdf) | [下载 ZIP](releases/mac-ai-smart-awake-skill.zip) | [源码目录](skills/mac-ai-smart-awake/) |
 | 02 | **Mac 自动连接小米手机热点**<br>`mac-xiaomi-auto-hotspot` | 离开家或开盖断网后，Mac 后台自动**蓝牙敲门唤醒小米/红米手机热点并强连上网**，合盖休眠自动释放省电；官方「小米互联服务」兜底，密码仅存系统钥匙串、零明文。 | macOS 12+<br>（实测兼容 macOS 26/27）<br>小米/红米（澎湃 OS 2+） | [查看 PDF](docs/Mac自动连接小米手机热点-Skill使用说明书.pdf) | [下载 ZIP](releases/mac-xiaomi-auto-hotspot-skill.zip) | [源码目录](skills/mac-xiaomi-auto-hotspot/) |
+| 03 | **电影级真 3D 交互演讲 HTML**<br>`cinematic-3d-presentation` | 把传统静态 PPT 升级为**单文件完全离线、U 盘双击即演**的 3D 演讲网页：含传统白底 PPT 40 块碎裂破壁彩蛋、发光水晶柱推近特写、全息均值光幕、参数滑块连续推演、4 套高定配色与教室 150 寸大屏 **A+/A-** 缩放。 | Windows / macOS / Linux<br>（任意现代浏览器<br>完全离线运行） | [查看 PDF](docs/电影级真3D交互演讲HTML-Skill使用说明书.pdf) | [下载 ZIP](releases/cinematic-3d-presentation-skill.zip) | [源码目录](skills/cinematic-3d-presentation/) |
 
 > 💡 提示：点击表格里的「**下载 ZIP**」后，在跳转页面右上角点击 **Download raw file** 按钮即可把压缩包保存到电脑。
 
@@ -29,6 +30,7 @@
 3. 重启或新开对话，直接对 AI 说：
    - 「帮我按 `mac-ai-smart-awake` 配置 Mac 智能防休眠」
    - 「请使用 `mac-xiaomi-auto-hotspot` 技能，帮我配置 Mac 离开家自动连接我的小米手机热点」
+   - 「请使用 `cinematic-3d-presentation` 技能，把我的汇报大纲做成电影级真 3D 离线交互演讲 HTML」
 4. AI 会自动完成环境体检、脚本安装与验活，你只需要按提示在手机或软件界面点 1～2 分钟开关即可。
 
 ### 方式二：自己看说明书操作
@@ -44,13 +46,16 @@
 ├── README.md                                  # 本总览与使用指南
 ├── skills/                                    # 标准 Agent Skill 源码目录（可直接放入 AI 工具）
 │   ├── mac-ai-smart-awake/                    # Mac AI 任务智能防休眠
-│   └── mac-xiaomi-auto-hotspot/               # Mac 自动连接小米手机热点
+│   ├── mac-xiaomi-auto-hotspot/               # Mac 自动连接小米手机热点
+│   └── cinematic-3d-presentation/             # 电影级真 3D 交互演讲 HTML 生成器
 ├── docs/                                      # 高清中文图文 PDF 说明书（各 3 页）
 │   ├── Mac-AI任务智能防休眠-Skill使用说明书.pdf
-│   └── Mac自动连接小米手机热点-Skill使用说明书.pdf
+│   ├── Mac自动连接小米手机热点-Skill使用说明书.pdf
+│   └── 电影级真3D交互演讲HTML-Skill使用说明书.pdf
 └── releases/                                  # UTF-8 防乱码一体化分享包（Skill + PDF）
     ├── mac-ai-smart-awake-skill.zip
-    └── mac-xiaomi-auto-hotspot-skill.zip
+    ├── mac-xiaomi-auto-hotspot-skill.zip
+    └── cinematic-3d-presentation-skill.zip
 ```
 
 ---
