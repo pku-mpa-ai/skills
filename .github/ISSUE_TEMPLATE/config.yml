@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 查看大白话开源投稿指南
+    url: https://github.com/pku-mpa-ai/skills/blob/main/CONTRIBUTING.md
+    about: 无需借号！用你自己的 GitHub 账号即可提交 Skill、脚本或开源项目，含表单投稿与 Fork/PR 两种方式。

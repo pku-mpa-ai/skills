@@ -1,0 +1,72 @@
+name: "📮 投稿分享我的 AI Skill / 开源工具"
+description: "用你自己的 GitHub 账号提交想共享给北大MPA AI社群的 Skill、脚本、提示词或实用项目（零代码门槛）"
+title: "[投稿] "
+labels:
+  - community-submission
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 欢迎贡献给 **北大MPA AI社群**！
+        - **无需借号**：用你自己的 GitHub 账号登录提交即可，安全透明。
+        - **零代码门槛**：可以直接把打包好的 `.zip`、`.pdf` 或截图拖进下方输入框自动上传，也可以贴你的 GitHub 仓库或网盘链接。
+        - **署名展示**：管理员审核合并后，会在首页工具表注明来源，通过 PR 合入的工具还会自动显示你的 GitHub 贡献者头像。
+        - 详细步骤见：[开源投稿与共建指南](https://github.com/pku-mpa-ai/skills/blob/main/CONTRIBUTING.md)
+
+  - type: input
+    id: tool_name
+    attributes:
+      label: 1. 工具 / 项目名称
+      description: 简洁好懂即可，例如：一键整理文献综述 Skill、Excel 自动清洗工具
+      placeholder: 请填写名称
+    validations:
+      required: true
+
+  - type: input
+    id: summary
+    attributes:
+      label: 2. 一句话说明它解决什么痛点
+      description: 让其他同学 3 秒看懂有什么用
+      placeholder: 例如：丢入论文 PDF，自动输出带引用页码的综述初稿与对比表格
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: env
+    attributes:
+      label: 3. 适用环境（可多选）
+      options:
+        - label: Windows
+        - label: macOS
+        - label: Linux
+        - label: 网页离线通用（双击 HTML 即用）
+        - label: 其他 / 跨平台
+
+  - type: textarea
+    id: details
+    attributes:
+      label: 4. 使用步骤、亮点与文件附件
+      description: 请简要说明怎么安装使用。可直接将 `.zip` / `.pdf` / 效果截图拖入下方文本框，或粘贴你自己的 GitHub 仓库链接。
+      placeholder: |
+        - 核心亮点：
+        - 使用方式：
+        - 附件 / 仓库链接：
+    validations:
+      required: true
+
+  - type: input
+    id: credit
+    attributes:
+      label: 5. 希望展示的署名方式
+      description: 例如：你的 GitHub 用户名、群昵称或填「匿名」
+      placeholder: 例如：@你的GitHub用户名 或 匿名
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 6. 隐私与开源自检（必选）
+      options:
+        - label: 我确认提交内容不含任何个人密码、API Key、本机真实路径、手机号或他人未授权隐私信息
+          required: true
+        - label: 我同意将上述内容以学习交流、非营利开源分享为目的收录至「北大MPA AI社群」官方库
+          required: true

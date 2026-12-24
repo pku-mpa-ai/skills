@@ -2,6 +2,9 @@
 
 欢迎来到 **北大MPA AI社群** 的开源工具分享仓库！
 
+> **📮 欢迎一起共建！** 想把你自己做的实用 Skill、脚本、提示词或开源项目放进官方库？**不需要借号，用你自己的 GitHub 账号就能交稿！**  
+> 👉 [**一键提交我的工具（零门槛表单）**](https://github.com/pku-mpa-ai/skills/issues/new/choose) ｜ [**查看大白话投稿指南**](CONTRIBUTING.md)
+
 这里收录由社群原创整理、经过真实环境实测验证的 **Agent Skill（AI 技能包）+ 中文图文使用说明书**。目标很简单：**零基础、非程序员也能照着说明书 5 分钟装好，或者直接把 Skill 丢给你的 AI 助手自动配完。**
 
 ---
@@ -43,7 +46,10 @@
 
 ```text
 .
+├── .github/
+│   └── ISSUE_TEMPLATE/                        # 可视化投稿表单模板（submit-skill.yml）
 ├── README.md                                  # 本总览与使用指南
+├── CONTRIBUTING.md                            # 社群开源投稿与共建指南（零门槛表单 + Fork/PR）
 ├── skills/                                    # 标准 Agent Skill 源码目录（可直接放入 AI 工具）
 │   ├── mac-ai-smart-awake/                    # Mac AI 任务智能防休眠
 │   ├── mac-xiaomi-auto-hotspot/               # Mac 自动连接小米手机热点
@@ -65,6 +71,17 @@
 - 所有公开脚本与模板**不含任何个人账号、真实路径、密码、设备 MAC 或云端上报逻辑**。
 - 涉及热点密码等隐私信息时，均引导用户本人在终端无回显写入 macOS **登录钥匙串**，AI 与日志全程不可见。
 - 每个工具均附带只读体检脚本（`inspect_env.sh`）与干净的一键卸载方案。
+
+---
+
+## 🤝 欢迎开源共建：把你的工具放进官方库
+
+**完全不需要借用管理员账号！** 每位同学都用**自己的 GitHub 账号**就能安全投稿：
+
+- **方式一 · 零门槛网页表单（推荐不懂代码的同学，1 分钟搞定）**：点开 [**新建投稿页面**](https://github.com/pku-mpa-ai/skills/issues/new/choose)，选择「**📮 投稿分享我的 AI Skill / 开源工具**」，填好简介并把 ZIP/PDF 拖进输入框提交即可。
+- **方式二 · Fork + Pull Request（推荐已经会用 AI 助手的同学）**：Fork 本仓库到自己名下 → 把脱敏后的工具放进 `skills/<英文名>/` → 提 PR 申请合并。审核通过后，你的头像会自动登上仓库贡献者墙！
+
+完整图文步骤、脱敏自查表与「直接丢给 AI 的自动投稿提示词」请见：[CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 
