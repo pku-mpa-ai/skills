@@ -7,10 +7,12 @@ import Security
 import Darwin
 
 // 版本与设备配置（由 setup.sh 自动注入，不包含任何明文密码）
-let appVersion = "1.3.0"
+let appVersion = "1.4.0"
 let _pkuBuildSig = "UEtVLU1QQS1BSS1TSEFSRXxjb21tdW5pdHk95YyX5aSnTVBBIEFJ56S+576kfHNraWxsPW1hYy14aWFvbWktYXV0by1ob3RzcG90fGxpY2Vuc2U95byA5rqQ5YiG5Lqr77yM5qyi6L+O5a2m5Lmg5Lqk5rWB77yM5Lil56aB5pyq57uP5o6I5p2D5ZWG55So5oiW5LqM5qyh5YCS5Y2W"
 let appBundleId = "__BUNDLE_ID__"
 let keychainService = "__BUNDLE_ID__"
+let passwordsChangedNotification = "__BUNDLE_ID__.passwordsChanged"
+let keychainLock = NSLock()
 let wifiInterfaceName = "__WIFI_INTERFACE__"
 var phoneBluetoothAddress = "__BT_ADDRESS__"
 var hotspotSSID = "__HOTSPOT_SSID__"
@@ -67,7 +69,17 @@ func logMessage(_ message: String) {
     }
 }
 
-// 将热点密码写入本机加密登录钥匙串（明文不落盘、不打印）
+// 钥匙串读取结果：区分成功、不存在与需重新授权（严禁打印明文密码）
+struct KeychainReadResult {
+    let password: String?
+    let status: OSStatus
+
+    var needsReauth: Bool {
+        return status == errSecInteractionNotAllowed || status == errSecAuthFailed
+    }
+}
+
+// 将热点密码写入本机加密登录钥匙串（明文不落盘、不打印；成功后通知常驻后台热加载）
 func saveHotspotPasswordToKeychain(_ password: String) -> OSStatus {
     guard let passwordData = password.data(using: .utf8) else {
         return errSecParam
@@ -87,24 +99,64 @@ func saveHotspotPasswordToKeychain(_ password: String) -> OSStatus {
         kSecValueData as String: passwordData,
         kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
     ]
-    return SecItemAdd(addQuery as CFDictionary, nil)
+    let status = SecItemAdd(addQuery as CFDictionary, nil)
+    if status == errSecSuccess {
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name(passwordsChangedNotification),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
+    }
+    return status
 }
 
-// 从本机加密登录钥匙串读取热点密码（严禁打印返回值）
-func loadHotspotPasswordFromKeychain() -> String? {
-    let query: [String: Any] = [
+// 从本机加密登录钥匙串读取热点密码（严禁打印返回值；allowInteraction=false 时双重禁止弹窗阻塞）
+func loadHotspotPasswordFromKeychain(allowInteraction: Bool) -> KeychainReadResult {
+    var query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: keychainService,
         kSecAttrAccount as String: hotspotSSID,
         kSecReturnData as String: true,
         kSecMatchLimit as String: kSecMatchLimitOne
     ]
+
+    if !allowInteraction {
+        keychainLock.lock()
+        defer { keychainLock.unlock() }
+
+        var previousState: DarwinBoolean = true
+        let getStatus = SecKeychainGetUserInteractionAllowed(&previousState)
+        if getStatus == errSecSuccess {
+            SecKeychainSetUserInteractionAllowed(false)
+        }
+        defer {
+            if getStatus == errSecSuccess {
+                SecKeychainSetUserInteractionAllowed(previousState.boolValue)
+            }
+        }
+
+        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail as String
+
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else {
+            return KeychainReadResult(password: nil, status: status)
+        }
+        return KeychainReadResult(password: String(data: data, encoding: .utf8), status: status)
+    }
+
     var item: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &item)
     guard status == errSecSuccess, let data = item as? Data else {
-        return nil
+        return KeychainReadResult(password: nil, status: status)
     }
-    return String(data: data, encoding: .utf8)
+    return KeychainReadResult(password: String(data: data, encoding: .utf8), status: status)
+}
+
+// 兼容便捷封装（默认允许交互，仅供前台终端 --test 使用）
+func loadHotspotPasswordFromKeychain() -> String? {
+    return loadHotspotPasswordFromKeychain(allowInteraction: true).password
 }
 
 // 在终端无回显安全读取一行密码输入，结束后立即恢复终端回显
@@ -258,11 +310,13 @@ func connectHotspotViaNetworkSetup(password: String) -> (ok: Bool, isTmpErr: Boo
 func knockAndConnectHotspot(
     timeoutSeconds: Int = 30,
     attemptConnect: Bool,
-    keepBluetoothOnSuccess: Bool
-) -> (knocked: Bool, connected: Bool, activeDevice: IOBluetoothDevice?) {
+    keepBluetoothOnSuccess: Bool,
+    cachedPassword: String? = nil,
+    allowKeychainInteraction: Bool = true
+) -> (knocked: Bool, connected: Bool, activeDevice: IOBluetoothDevice?, needsKeychainReauth: Bool) {
     guard let device = IOBluetoothDevice(addressString: phoneBluetoothAddress) else {
         logMessage("蓝牙敲门失败：无法创建目标设备对象（地址：\(phoneBluetoothAddress)），请检查地址格式。")
-        return (false, false, nil)
+        return (false, false, nil, false)
     }
 
     // 敲门前先防“假连”：若已有残留连接，先断开 1.5 秒再重连，确保手机收到新的已连接事件
@@ -292,7 +346,7 @@ func knockAndConnectHotspot(
         default:
             logMessage("蓝牙敲门失败（返回码：\(hexCode)），请确认手机蓝牙已开启、在身边且已完成配对。")
         }
-        return (false, false, nil)
+        return (false, false, nil, false)
     }
 
     var btClosed = false
@@ -323,15 +377,27 @@ func knockAndConnectHotspot(
                 logMessage("提示：独立应用受 macOS 定位权限限制，辅助扫描可能看不到热点；请以手机端个人热点图标为准，或断开当前 Wi-Fi 再测完整自动连网。")
             }
         }
-        return (true, hasInternetOrIPv4(), nil)
+        return (true, hasInternetOrIPv4(), nil, false)
     }
 
-    // 断网自动连 / 断网实测模式：整个 30 秒连网周期内全程保持蓝牙连接不断开
-    let savedPassword = loadHotspotPasswordFromKeychain()
-    if savedPassword != nil {
-        logMessage("蓝牙敲门成功！全程保持蓝牙连接不松手，等待 3 秒让手机启动热点后主动强连「\(hotspotSSID)」…")
+    // 断网自动连 / 断网实测模式：优先使用内存缓存密码，避免后台反复触碰钥匙串弹窗
+    var savedPassword: String?
+    if let cached = cachedPassword, !cached.isEmpty {
+        savedPassword = cached
+        logMessage("蓝牙敲门成功！已使用内存缓存的热点密码（0 弹窗风险），全程保持蓝牙连接不松手，等待 3 秒让手机启动热点后主动强连「\(hotspotSSID)」…")
     } else {
-        logMessage("蓝牙敲门成功！全程保持蓝牙连接不松手，但未在钥匙串中发现热点密码（建议先运行「保存热点密码.command」），仅尝试促发系统自动加入。")
+        let readResult = loadHotspotPasswordFromKeychain(allowInteraction: allowKeychainInteraction)
+        if readResult.needsReauth {
+            logMessage("钥匙串拒绝静默读取热点密码（status=\(readResult.status)）：常见于应用升级重编后签名变更，请重新双击「保存热点密码.command」绑定新指纹（后台将免重启自动热加载）。")
+            closeBluetoothIfNeeded(reason: "钥匙串需重新绑定密码")
+            return (true, false, nil, true)
+        }
+        savedPassword = readResult.password
+        if savedPassword != nil {
+            logMessage("蓝牙敲门成功！全程保持蓝牙连接不松手，等待 3 秒让手机启动热点后主动强连「\(hotspotSSID)」…")
+        } else {
+            logMessage("蓝牙敲门成功！全程保持蓝牙连接不松手，但未在钥匙串中发现热点密码（建议先运行「保存热点密码.command」），仅尝试促发系统自动加入。")
+        }
     }
 
     // 给手机启动热点芯片预留 3 秒
@@ -343,14 +409,14 @@ func knockAndConnectHotspot(
     var tmpErrCount = 0
     var didSoftResetWiFi = false
 
-    func finishSuccess() -> (knocked: Bool, connected: Bool, activeDevice: IOBluetoothDevice?) {
+    func finishSuccess() -> (knocked: Bool, connected: Bool, activeDevice: IOBluetoothDevice?, needsKeychainReauth: Bool) {
         let gateway = currentDefaultGateway() ?? "未知"
         if keepBluetoothOnSuccess {
             logMessage("Mac 已检测到网络连通（默认网关：\(gateway)），将保持蓝牙低功耗句柄以防手机自动关热点。")
-            return (true, true, device)
+            return (true, true, device, false)
         } else {
             closeBluetoothIfNeeded(reason: "已成功联网（默认网关：\(gateway)）")
-            return (true, true, nil)
+            return (true, true, nil, false)
         }
     }
 
@@ -429,17 +495,25 @@ func knockAndConnectHotspot(
 
     logMessage("等待 \(timeoutSeconds) 秒后仍未检测到默认网络路由。")
     closeBluetoothIfNeeded(reason: "本轮连网未成功")
-    return (true, false, nil)
+    return (true, false, nil, false)
 }
 
-// 后台常驻控制器：监听网络变化与开盖/休眠事件，零空转占用
+// 后台常驻控制器：防 App Nap + 非交互钥匙串内存缓存热加载 + 拦截休眠暗唤醒 + 防刷屏
 final class HotspotAutoDaemon {
     private let workQueue = DispatchQueue(label: appBundleId + ".work")
     private var dynamicStore: SCDynamicStore?
     private var runLoopSource: CFRunLoopSource?
     private var wakeObserver: NSObjectProtocol?
     private var willSleepObserver: NSObjectProtocol?
+    private var passwordChangedObserver: NSObjectProtocol?
     private var activeHotspotBluetoothDevice: IOBluetoothDevice?
+    private var activityToken: NSObjectProtocol?
+
+    private var cachedHotspotPassword: String?
+    private var hotspotNeedsKeychainReauth = false
+    private var isSystemAsleep = false
+    private var lastDisconnectLogAt: Date?
+    private var lastDarkWakeSkipLogAt: Date?
 
     private var pendingCheckWorkItem: DispatchWorkItem?
     private var attemptsInCurrentOutage = 0
@@ -451,9 +525,57 @@ final class HotspotAutoDaemon {
 
     func start() {
         logMessage("小米热点自动连后台服务启动（版本 \(appVersion)，目标蓝牙：\(phoneBluetoothAddress)，热点：\(hotspotSSID)）。")
+
+        // 防止系统 App Nap 挂起后台服务（允许电脑正常休眠，清醒合盖时实时响应）
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            reason: "保持断网事件实时响应与合盖自动切换热点"
+        )
+
         setupNetworkObserver()
         setupWorkspaceObservers()
+        setupPasswordChangeObserver()
+
+        // 启动 1.5 秒后非交互预热内存密码缓存（0 弹窗风险，避免断网或半夜暗唤醒首次碰钥匙串阻塞）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.workQueue.async {
+                self?.reloadCachedPasswordLocked(reason: "启动预热")
+            }
+        }
+
         scheduleCheck(after: initialDelaySeconds, reason: "服务启动初始化检查")
+    }
+
+    // 监听保存密码脚本发出的分布式通知，免重启自动热加载新密码
+    private func setupPasswordChangeObserver() {
+        passwordChangedObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(passwordsChangedNotification),
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.workQueue.async {
+                self.reloadCachedPasswordLocked(reason: "收到密码更新通知")
+            }
+        }
+    }
+
+    // 非交互读取并缓存热点密码（严禁弹窗、严禁打印明文）
+    private func reloadCachedPasswordLocked(reason: String) {
+        let result = loadHotspotPasswordFromKeychain(allowInteraction: false)
+        if let pwd = result.password, !pwd.isEmpty {
+            cachedHotspotPassword = pwd
+            hotspotNeedsKeychainReauth = false
+            logMessage("钥匙串预热完成（\(reason)，非交互0弹窗）：手机热点密码已缓存（全程无明文）。")
+        } else if result.needsReauth {
+            cachedHotspotPassword = nil
+            hotspotNeedsKeychainReauth = true
+            logMessage("钥匙串预热提示（\(reason)，非交互0弹窗）：密码需重新绑定（status=\(result.status)），后台已静默跳过未卡死；请重新双击「保存热点密码.command」绑定新指纹。")
+        } else {
+            cachedHotspotPassword = nil
+            hotspotNeedsKeychainReauth = false
+            logMessage("钥匙串预热完成（\(reason)，非交互0弹窗）：尚未保存手机热点密码。")
+        }
     }
 
     private func releaseActiveBluetooth(reason: String) {
@@ -478,6 +600,7 @@ final class HotspotAutoDaemon {
         ) { [weak self] _ in
             guard let self = self else { return }
             self.workQueue.async {
+                self.isSystemAsleep = false
                 self.attemptsInCurrentOutage = 0
                 logMessage("检测到 Mac 开盖唤醒，已重置重试计数，将在 \(Int(self.eventDelaySeconds)) 秒后检查网络。")
                 self.scheduleCheckLocked(after: self.eventDelaySeconds, reason: "开盖唤醒")
@@ -491,9 +614,10 @@ final class HotspotAutoDaemon {
         ) { [weak self] _ in
             guard let self = self else { return }
             self.workQueue.async {
+                self.isSystemAsleep = true
                 self.pendingCheckWorkItem?.cancel()
                 self.pendingCheckWorkItem = nil
-                self.releaseActiveBluetooth(reason: "检测到 Mac 即将休眠")
+                self.releaseActiveBluetooth(reason: "检测到 Mac 即将休眠，已暂停后台断网响应")
             }
         }
     }
@@ -537,6 +661,15 @@ final class HotspotAutoDaemon {
 
     private func handleNetworkChange() {
         workQueue.async {
+            if self.isSystemAsleep {
+                let now = Date()
+                if self.lastDarkWakeSkipLogAt == nil || now.timeIntervalSince(self.lastDarkWakeSkipLogAt!) >= 300.0 {
+                    self.lastDarkWakeSkipLogAt = now
+                    logMessage("当前处于休眠/暗唤醒状态，已忽略网络波动，避免误敲热点。")
+                }
+                return
+            }
+
             if let gateway = currentDefaultGateway() {
                 if self.attemptsInCurrentOutage > 0 {
                     logMessage("检测到网络已恢复（默认网关：\(gateway)），重置断网重试计数。")
@@ -547,7 +680,15 @@ final class HotspotAutoDaemon {
                 return
             }
 
-            logMessage("检测到网络断开变化，将在 \(Int(self.eventDelaySeconds)) 秒后检查是否需要唤醒热点。")
+            if self.isChecking {
+                return
+            }
+
+            let now = Date()
+            if self.lastDisconnectLogAt == nil || now.timeIntervalSince(self.lastDisconnectLogAt!) >= 5.0 {
+                self.lastDisconnectLogAt = now
+                logMessage("检测到网络断开变化，将在 \(Int(self.eventDelaySeconds)) 秒后检查是否需要唤醒热点。")
+            }
             self.attemptsInCurrentOutage = 0
             self.scheduleCheckLocked(after: self.eventDelaySeconds, reason: "网络状态变化")
         }
@@ -599,10 +740,19 @@ final class HotspotAutoDaemon {
         let outcome = knockAndConnectHotspot(
             timeoutSeconds: 30,
             attemptConnect: true,
-            keepBluetoothOnSuccess: true
+            keepBluetoothOnSuccess: true,
+            cachedPassword: cachedHotspotPassword,
+            allowKeychainInteraction: false
         )
 
         isChecking = false
+
+        if outcome.needsKeychainReauth {
+            hotspotNeedsKeychainReauth = true
+            cachedHotspotPassword = nil
+            attemptsInCurrentOutage = maxAttemptsPerOutage
+            return
+        }
 
         if outcome.connected {
             activeHotspotBluetoothDevice = outcome.activeDevice
@@ -625,12 +775,18 @@ final class HotspotAutoDaemon {
     }
 
     deinit {
+        if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+        }
         let nc = NSWorkspace.shared.notificationCenter
         if let wakeObserver = wakeObserver {
             nc.removeObserver(wakeObserver)
         }
         if let willSleepObserver = willSleepObserver {
             nc.removeObserver(willSleepObserver)
+        }
+        if let passwordChangedObserver = passwordChangedObserver {
+            DistributedNotificationCenter.default().removeObserver(passwordChangedObserver)
         }
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)

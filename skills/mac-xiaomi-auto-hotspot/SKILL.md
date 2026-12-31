@@ -97,7 +97,7 @@ bash ./scripts/setup.sh \
    - `launchctl print "gui/$(id -u)/com.local.mi-hotspot-auto"` 显示 `state = running`；
    - `tail -n 6 "$HOME/Library/Logs/mi-hotspot-auto.log"` 显示后台服务已启动且正常识别当前默认网关。
 3. 向用户提供日常速查信息：
-   - 更换热点密码：重新双击 `保存热点密码.command`；
+   - 更换热点密码（或日后升级重编 `.app` 后重新绑定钥匙串指纹）：重新双击 `保存热点密码.command`（保存后后台会自动通过分布式通知热加载新密码，**免重启**，且 v1.4.0 已内置非交互防弹窗、休眠暗唤醒拦截与防刷屏加固）；
    - 查看日志：`$HOME/Library/Logs/mi-hotspot-auto.log`；
    - 彻底卸载：运行 `$HOME/mi-hotspot-auto/uninstall.sh`（停自启、删应用、清钥匙串与日志）。
 
