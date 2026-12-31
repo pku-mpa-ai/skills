@@ -1,0 +1,45 @@
+services:
+  jellyfin:
+    image: docker.m.daocloud.io/jellyfin/jellyfin:latest
+    container_name: tv-cinema-jellyfin
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 1536m
+    environment:
+      - TZ=Asia/Shanghai
+      - JELLYFIN_FFMPEG=/usr/local/bin/jfbin/ffmpeg
+      # 可选：如国内直连刮削海报封面偏慢，可在 .env 中按自身网络环境自行配置（默认纯直连留空）
+      - HTTP_PROXY=${TV_CINEMA_CUSTOM_PROXY_URL:-}
+      - HTTPS_PROXY=${TV_CINEMA_CUSTOM_PROXY_URL:-}
+      - NO_PROXY=localhost,127.0.0.1,${TV_CINEMA_LAN_HOST:-127.0.0.1}
+    volumes:
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/jellyfin/config:/config
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/jellyfin/cache:/cache
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/media:/media:ro
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/jellyfin/bin:/usr/local/bin/jfbin:ro
+
+  # 可选兜底：当宿主机未安装 Node.js 18+/20 时，加 --profile with-node 启动容器版引擎
+  tv-cinema:
+    profiles: ["with-node"]
+    image: docker.m.daocloud.io/library/node:20-alpine
+    container_name: tv-cinema-engine
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 256m
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      - TZ=Asia/Shanghai
+      - TV_CINEMA_DATA_DIR=/data
+      - TV_CINEMA_MEDIA_DIR=/media
+      - TV_CINEMA_APK_DIR=/apk
+      - TV_CINEMA_PORT=8686
+      - TV_CINEMA_LAN_HOST=${TV_CINEMA_LAN_HOST:-127.0.0.1}
+      - TV_CINEMA_JELLYFIN_URL=http://${TV_CINEMA_LAN_HOST:-127.0.0.1}:8096
+      # 可选：如需接入你自行部署的合规开源媒体检索插件，在控制中心或此处填入本地 HTTP 地址（默认留空关闭）
+      - TV_CINEMA_INDEXER_URL=${TV_CINEMA_INDEXER_URL:-}
+    volumes:
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/app:/app:ro
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/data:/data
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/media:/media
+      - ${TV_CINEMA_DATA_ROOT:-./runtime}/apk:/apk:ro

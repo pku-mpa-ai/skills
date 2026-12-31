@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "security_notice": "严禁在此文件填写任何真实密码、API Key、校园 VPN 账号密码、私钥或配置链接，所有敏感凭证一律仅在软路由本地后台亲手填入。",
+  "current_phase": "Phase 0",
+  "topology_mode": "bypass_recommended",
+  "main_router": {
+    "brand_or_model": "待确认",
+    "gateway_ip": "待确认（例如 192.168.1.1）",
+    "subnet_mask": "255.255.255.0",
+    "supports_custom_dhcp_gateway": "待确认"
+  },
+  "softrouter": {
+    "device_model": "待确认",
+    "firmware_family": "待确认（OpenWrt / iStoreOS / ImmortalWrt / Flippy）",
+    "cpu_arch": "待确认（x86_64 / aarch64 / armv7 / mipsel）",
+    "ram_mb": null,
+    "overlay_free_mb": null,
+    "initial_ip": "待确认",
+    "planned_static_ip": "待确认（例如 192.168.1.2）",
+    "ssh_available": null,
+    "backup_file_path": "待确认"
+  },
+  "vpn_plan": {
+    "vpn_source_type": "待确认（A-标准配置与分流工具 / B-标准协议参数 / C-封闭客户端 / D-学校或单位自建网关）",
+    "installed_network_plugins": [],
+    "selected_vpn_tool": "待确认（校园 VPN 标准协议客户端或自备合规工具）",
+    "split_route_mode": "campus_only_and_local_direct"
+  },
+  "verification": {
+    "phase2_lan_and_local_net_ok": false,
+    "phase4_vpn_service_ok": false,
+    "phase5_no_conflict_client_checked": false,
+    "phase5_local_direct_ok": false,
+    "phase5_campus_vpn_ok": false,
+    "phase6_rollout_mode": "待确认（selected_devices / whole_home_dhcp）"
+  }
+}

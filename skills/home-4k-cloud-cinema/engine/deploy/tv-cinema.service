@@ -1,0 +1,22 @@
+[Unit]
+Description=Personal 4K Cloud Cinema Engine
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=__DATA_ROOT__/app
+ExecStart=__NODE_BIN__ __DATA_ROOT__/app/server.mjs
+Environment=TV_CINEMA_DATA_DIR=__DATA_ROOT__/data
+Environment=TV_CINEMA_MEDIA_DIR=__DATA_ROOT__/media
+Environment=TV_CINEMA_APK_DIR=__DATA_ROOT__/apk
+Environment=TV_CINEMA_PORT=8686
+Environment=TV_CINEMA_LAN_HOST=__LAN_HOST__
+Environment=TV_CINEMA_JELLYFIN_URL=http://__LAN_HOST__:8096
+Environment=TV_CINEMA_INDEXER_URL=__INDEXER_URL__
+Environment=TZ=Asia/Shanghai
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

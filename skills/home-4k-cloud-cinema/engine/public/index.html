@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>全屋 4K 云影院 · 控制中心</title>
+<style>
+  :root {
+    --bg: #0c0e14;
+    --bg-card: #141824;
+    --bg-elev: #1b2030;
+    --bg-input: #0e111a;
+    --border: #252c40;
+    --text: #eef1f7;
+    --text-dim: #9aa3b8;
+    --accent: #4f8cff;
+    --accent-hover: #699eff;
+    --ok: #2ecc71;
+    --warn: #f5a623;
+    --err: #ff5c6c;
+    --radius: 14px;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(circle at top right, #161d31 0%, var(--bg) 52%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 22px 18px 60px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 14px; margin-bottom: 20px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #4f8cff, #7b5cff);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; box-shadow: 0 6px 18px rgba(79, 140, 255, 0.35);
+  }
+  h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: 0.3px; }
+  .subtitle { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+  .top-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg-elev); color: var(--text);
+    font-size: 13.5px; font-weight: 500; cursor: pointer;
+    text-decoration: none; transition: 0.16s ease;
+  }
+  .btn:hover { border-color: #3a4564; background: #22293d; }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #4f8cff, #6868ff);
+    border-color: transparent; color: #fff;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-danger { background: rgba(255, 92, 108, 0.12); border-color: rgba(255, 92, 108, 0.35); color: #ff8a96; }
+  .btn-danger:hover { background: rgba(255, 92, 108, 0.22); }
+  .btn-sm { padding: 5px 11px; font-size: 12.5px; border-radius: 8px; }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 12px; margin-bottom: 18px;
+  }
+  .stat-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 16px;
+  }
+  .stat-label { font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .stat-value { font-size: 21px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .stat-sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  }
+  .b-ok { background: rgba(46, 204, 113, 0.14); color: #58e091; }
+  .b-warn { background: rgba(245, 166, 35, 0.14); color: #f8be56; }
+  .b-err { background: rgba(255, 92, 108, 0.14); color: #ff8a96; }
+  .b-quark { background: rgba(79, 140, 255, 0.16); color: #7eb0ff; }
+  .b-baidu { background: rgba(155, 114, 255, 0.16); color: #bfa0ff; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 14px;
+  }
+  .card-title { font-size: 16px; font-weight: 650; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .card-desc { font-size: 12.5px; color: var(--text-dim); margin: 4px 0 0; }
+
+  textarea, input[type="text"], input[type="password"], select {
+    width: 100%; background: var(--bg-input); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; font-size: 13.5px; outline: none;
+    transition: border-color 0.15s; font-family: inherit;
+  }
+  textarea:focus, input:focus, select:focus { border-color: var(--accent); }
+  textarea { min-height: 92px; resize: vertical; }
+
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .field { flex: 1 1 210px; }
+  .field label { display: block; font-size: 12.5px; color: var(--text-dim); margin-bottom: 5px; }
+  .check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+  .bookmark-box {
+    margin-top: 14px; padding: 12px 14px; border-radius: 11px;
+    background: rgba(79, 140, 255, 0.08); border: 1px dashed rgba(79, 140, 255, 0.4);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  .bookmarklet {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 14px; border-radius: 999px;
+    background: linear-gradient(135deg, #2d6bff, #6c5ce7);
+    color: #fff; font-weight: 600; font-size: 13px; text-decoration: none;
+    cursor: grab; box-shadow: 0 4px 12px rgba(79, 140, 255, 0.3);
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+  .sub-panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .sub-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .mask-hint { font-size: 12px; color: #72d59a; margin-bottom: 6px; word-break: break-all; }
+  .mask-hint.empty { color: var(--text-dim); }
+  details { margin-top: 8px; font-size: 12.5px; color: var(--text-dim); }
+  summary { cursor: pointer; color: #8ab4ff; }
+  details ol { margin: 6px 0 0 18px; padding: 0; }
+
+  .slider-row { margin-top: 10px; }
+  .slider-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  th { color: var(--text-dim); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  .src-title { font-weight: 600; max-width: 290px; word-break: break-all; }
+  .src-url { font-size: 11.5px; color: var(--text-dim); max-width: 290px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .err-text { font-size: 11.5px; color: #ff8a96; margin-top: 3px; }
+
+  .switch {
+    position: relative; display: inline-block; width: 38px; height: 22px;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-sw {
+    position: absolute; cursor: pointer; inset: 0;
+    background: #30374d; border-radius: 999px; transition: 0.2s;
+  }
+  .slider-sw::before {
+    content: ""; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px;
+    background: #fff; border-radius: 50%; transition: 0.2s;
+  }
+  .switch input:checked + .slider-sw { background: var(--accent); }
+  .switch input:checked + .slider-sw::before { transform: translateX(16px); }
+
+  .log-box {
+    background: var(--bg-input); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px;
+    max-height: 240px; overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
+  }
+  .log-line { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .log-time { color: #717b94; margin-right: 8px; }
+  .log-warn { color: #f8be56; }
+  .log-info { color: #cfd6e8; }
+
+  .guide-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .step-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; }
+  .step-num {
+    display: inline-block; padding: 2px 9px; border-radius: 6px;
+    background: rgba(79,140,255,0.18); color: #8ab4ff; font-size: 11.5px; font-weight: 700; margin-bottom: 6px;
+  }
+  .code-pill {
+    display: inline-block; padding: 1px 7px; border-radius: 6px;
+    background: #0d1018; border: 1px solid var(--border); color: #9ec0ff;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  }
+
+  /* 快速推送弹窗（浏览器书签 ?quick= 触发） */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(6, 8, 13, 0.78);
+    backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center;
+    z-index: 99; padding: 16px;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+    background: var(--bg-card); border: 1px solid #354060;
+    border-radius: 16px; padding: 20px; box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+  }
+  .quick-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px; border-radius: 10px; background: var(--bg-elev);
+    border: 1px solid var(--border); margin-top: 8px; font-size: 13px; word-break: break-all;
+  }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; z-index: 120;
+    padding: 11px 16px; border-radius: 10px; font-size: 13.5px;
+    background: #1e273d; border: 1px solid #3d5180; color: #eef2ff;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.45); opacity: 0; transform: translateY(10px);
+    pointer-events: none; transition: 0.2s ease; max-width: 400px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.err { background: #381820; border-color: #7c303e; color: #ffb3bc; }
+  .empty-tip { text-align: center; color: var(--text-dim); padding: 22px 10px; font-size: 13.5px; }
+
+  /* 热门参考海报墙 & 可选开源索引检索 */
+  .search-bar {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;
+  }
+  .search-bar input[type="text"] { flex: 1 1 260px; }
+  .search-bar select { flex: 0 0 155px; width: auto; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .tab-btn {
+    padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--bg-elev); color: var(--text-dim); font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); border-color: #3c486b; }
+  .tab-btn.active {
+    background: linear-gradient(135deg, #4f8cff, #6868ff);
+    border-color: transparent; color: #fff; font-weight: 600;
+  }
+  .poster-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 14px;
+  }
+  .poster-card {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    display: flex; flex-direction: column;
+  }
+  .poster-card:hover {
+    transform: translateY(-4px); border-color: var(--accent);
+    box-shadow: 0 12px 26px rgba(79, 140, 255, 0.22);
+  }
+  .poster-img-wrap {
+    position: relative; width: 100%; aspect-ratio: 2 / 3;
+    background: #0d1018; overflow: hidden;
+  }
+  .poster-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .poster-rate {
+    position: absolute; top: 8px; right: 8px;
+    padding: 2px 7px; border-radius: 6px;
+    background: rgba(12, 14, 20, 0.86); color: #ffd166;
+    font-size: 11.5px; font-weight: 700; backdrop-filter: blur(4px);
+  }
+  .poster-new {
+    position: absolute; top: 8px; left: 8px;
+    padding: 2px 7px; border-radius: 6px;
+    background: rgba(255, 92, 108, 0.92); color: #fff;
+    font-size: 10.5px; font-weight: 700;
+  }
+  .poster-ep {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    padding: 14px 8px 6px;
+    background: linear-gradient(transparent, rgba(8, 10, 16, 0.92));
+    color: #d6dcef; font-size: 11px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .poster-title {
+    padding: 8px 9px; font-size: 13px; font-weight: 600;
+    color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .search-res-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 11px 12px; border-radius: 11px; background: var(--bg-elev);
+    border: 1px solid var(--border); margin-top: 9px;
+  }
+  .search-res-info { min-width: 0; flex: 1; }
+  .search-res-title {
+    font-size: 13px; font-weight: 600; color: var(--text);
+    word-break: break-all; margin-bottom: 5px;
+  }
+  .search-res-meta {
+    display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+    font-size: 11.5px; color: var(--text-dim);
+  }
+  .tag-4k { background: rgba(245, 166, 35, 0.2); color: #ffd166; padding: 1px 7px; border-radius: 6px; font-weight: 700; }
+  .tag-ok { background: rgba(46, 204, 113, 0.16); color: #67e49e; padding: 1px 7px; border-radius: 6px; font-weight: 600; }
+  .tag-dim { background: rgba(154, 163, 184, 0.14); color: #b8c0d4; padding: 1px 7px; border-radius: 6px; }
+  .modal-wide { max-width: 760px; }
+  .curate-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .curate-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--bg-elev);
+    color: var(--text-dim); font-size: 12.5px; cursor: pointer; user-select: none; transition: 0.15s;
+  }
+  .curate-chip input { width: 14px; height: 14px; accent-color: var(--accent); margin: 0; }
+  .curate-chip:has(input:checked) {
+    border-color: rgba(79, 140, 255, 0.55); background: rgba(79, 140, 255, 0.14); color: var(--text);
+  }
+  .curate-status-bar {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    font-size: 12.5px; color: var(--text-dim); line-height: 1.5;
+  }
+  .curate-status-bar strong { color: var(--text); }
+  .curate-status-bar.running { border-color: rgba(79, 140, 255, 0.5); color: #b7d2ff; }
+  .tag-auto {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px;
+    background: rgba(124, 92, 255, 0.2); color: #cbbaff; font-size: 11px; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">🎬</div>
+      <div>
+        <h1>全屋 4K 云影院 · 控制中心</h1>
+        <div class="subtitle">家庭主机常驻 · 个人合法云盘 4K 媒体库 · 按需缓冲零硬盘压力</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn btn-primary" id="btnOpenJellyfin" href="http://127.0.0.1:8096" target="_blank" rel="noopener">🍿 打开 Jellyfin 海报墙</a>
+      <a class="btn" href="/downloads/jellyfin-tv.apk">📥 下载安卓电视客户端 APK (v0.20.3)</a>
+      <button class="btn" id="btnNormalizeTags">🏷️ 整理中文类型与标签</button>
+      <button class="btn" id="btnSyncAll">🔄 立即追更全部</button>
+    </div>
+  </header>
+
+  <!-- 1. 状态总览 -->
+  <section class="stats">
+    <div class="stat-card">
+      <div class="stat-label">免费海报墙（Jellyfin）</div>
+      <div class="stat-value" id="statJf"><span class="badge b-warn"><span class="dot"></span>检测中</span></div>
+      <div class="stat-sub" id="statJfSub">http://127.0.0.1:8096</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">开源扩展索引（可选）</div>
+      <div class="stat-value" id="statPs"><span class="badge b-warn"><span class="dot"></span>检测中</span></div>
+      <div class="stat-sub" id="statPsSub">不内置资源站，可自行对接开源项目</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">已刮入电视片库</div>
+      <div class="stat-value" id="statLibrary">0 部 / 0 集</div>
+      <div class="stat-sub" id="statSources">共 0 个订阅源 · 0 字节提前占用</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">网盘临时缓存（_TV缓存）</div>
+      <div class="stat-value" id="statCache">0 个 · 0 GB</div>
+      <div class="stat-sub" id="statCacheLimit">上限 15 个 / 80 GB 自动保洁</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">网盘账号状态</div>
+      <div class="stat-value" style="font-size:14px; gap:6px; flex-wrap:wrap;" id="statAuth">
+        <span class="badge b-warn">夸克待配置</span>
+        <span class="badge b-warn">百度待配置</span>
+      </div>
+      <div class="stat-sub">填入 Cookie 后点下方「测试连通」</div>
+    </div>
+  </section>
+
+  <!-- 1.2 全自动 4K HDR 追热榜上新 -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">🤖 可选自动归档巡检（需自行对接开源索引插件）</h2>
+        <p class="card-desc">默认关闭。本工具纯属本地媒体库管理框架，<strong>不内置任何影视资源站或版权片源</strong>；如你自行前往 GitHub 部署了合规开源媒体检索插件，可在下方填入其本地 HTTP 地址后按需开启。</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn" id="btnSaveCurate">💾 保存巡检规则</button>
+        <button class="btn btn-primary" id="btnRunCurate">🚀 立即巡检上新</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:4px; align-items:flex-end;">
+      <label class="check" style="margin-bottom:9px; flex:0 0 auto;">
+        <input id="cfgCurateEnabled" type="checkbox">
+        开启定时自动上新
+      </label>
+      <div class="field" style="flex:1 1 250px;">
+        <label for="cfgCurateQuality">画质门槛</label>
+        <select id="cfgCurateQuality">
+          <option value="4k_prefer_hdr">严格优先 4K HDR，无 HDR 先收普通 4K（推荐）</option>
+          <option value="hdr_only">只收纯 4K HDR / 杜比视界（宁缺毋滥）</option>
+          <option value="1080p_fallback">优先 4K HDR，实在没有允许兜底 1080P</option>
+        </select>
+      </div>
+      <div class="field" style="flex:0 0 130px;">
+        <label for="cfgCurateLimit">每类维护上限</label>
+        <select id="cfgCurateLimit">
+          <option value="4">前 4 部</option>
+          <option value="6">前 6 部（推荐）</option>
+          <option value="8">前 8 部</option>
+          <option value="10">前 10 部</option>
+          <option value="12">前 12 部</option>
+        </select>
+      </div>
+      <div class="field" style="flex:0 0 165px;">
+        <label for="cfgCurateHours">自动巡检频率</label>
+        <select id="cfgCurateHours">
+          <option value="12">每 12 小时</option>
+          <option value="24">每 24 小时（每天一次）</option>
+          <option value="48">每 48 小时</option>
+          <option value="0">仅手动点击巡检</option>
+        </select>
+      </div>
+    </div>
+    <div class="curate-chips" id="curateTabsGroup">
+      <span style="font-size:12.5px; color:var(--text-dim); margin-right:2px;">参考分类：</span>
+      <label class="curate-chip"><input type="checkbox" value="hot_tv" checked> 📺 热门剧集</label>
+      <label class="curate-chip"><input type="checkbox" value="hot_movie" checked> 🎬 热门电影</label>
+      <label class="curate-chip"><input type="checkbox" value="new_movie" checked> 🆕 最新电影</label>
+      <label class="curate-chip"><input type="checkbox" value="cn_tv"> 🐉 国产热剧</label>
+      <label class="curate-chip"><input type="checkbox" value="us_tv"> 🌎 美剧</label>
+      <label class="curate-chip"><input type="checkbox" value="anime" checked> 🎌 动漫新番</label>
+    </div>
+    <div class="curate-status-bar" id="curateStatusBar">等待状态加载…</div>
+  </section>
+
+  <!-- 1.5 近期热门发现 & 全网秒搜网盘（一键直推电视） -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">🔥 近期热门发现 &amp; 秒搜夸克/百度（一键直推电视）</h2>
+        <p class="card-desc">点任意一张海报，或直接输入片名搜索 → 自动按「4K / 全集」置顶排序 → 点一下「🚀 一键上电视」自动按真实中文片名刷上电视海报墙！</p>
+      </div>
+    </div>
+    <div class="search-bar">
+      <input id="inputSearchKw" type="text" placeholder="输入想看的电影、剧集、动漫，或搜「2026 热播剧 合集」…（回车直搜）">
+      <select id="selectSearchProvider">
+        <option value="all">夸克 + 百度</option>
+        <option value="quark">仅夸克网盘</option>
+        <option value="baidu">仅百度网盘</option>
+      </select>
+      <button class="btn btn-primary" id="btnSearchNetdisk">🔍 检索插件</button>
+    </div>
+    <div class="tabs" id="discoverTabs">
+      <button class="tab-btn active" data-tab="hot_tv">📺 热门剧集</button>
+      <button class="tab-btn" data-tab="hot_movie">🎬 热门电影</button>
+      <button class="tab-btn" data-tab="new_movie">🆕 最新电影</button>
+      <button class="tab-btn" data-tab="cn_tv">🐉 国产热剧</button>
+      <button class="tab-btn" data-tab="us_tv">🌎 美剧</button>
+      <button class="tab-btn" data-tab="anime">🎌 动漫新番</button>
+      <button class="btn btn-sm" id="btnNextDiscover" style="margin-left:auto;">🔄 换一批</button>
+    </div>
+    <div class="poster-grid" id="discoverGrid">
+      <div class="empty-tip" style="grid-column:1/-1;">正在加载近期热门海报墙…</div>
+    </div>
+  </section>
+
+  <!-- 2. 极速投喂 & 浏览器书签一键推送 -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">➕ 手动投喂影片 / 大合集到我家电视</h2>
+        <p class="card-desc">直接粘贴整段分享文案（自动识别夸克、百度链接和提取码，支持几百部大合集）。只读目录不占网盘空间，真点播放才 1～2 秒静默转存单集。</p>
+      </div>
+    </div>
+    <textarea id="inputShareText" placeholder="粘贴夸克网盘或百度网盘分享文案，例如：&#10;https://pan.quark.cn/s/xxxxxx 提取码：abcd&#10;或者长期更新的「2026 热播剧 / 4K 新片大合集」链接……"></textarea>
+    <div class="row">
+      <div class="field">
+        <label for="inputSourceTitle">自定义名称（可选，留空自动识别）</label>
+        <input id="inputSourceTitle" type="text" placeholder="例如：2026 4K 新片合集">
+      </div>
+      <div class="field" style="flex: 0 0 180px;">
+        <label for="inputCategory">识别方式</label>
+        <select id="inputCategory">
+          <option value="auto">智能自动识别（推荐）</option>
+          <option value="movie">按电影处理</option>
+          <option value="tv">按电视剧处理</option>
+          <option value="anime">按动漫处理</option>
+        </select>
+      </div>
+      <label class="check" style="margin-top: 20px;">
+        <input id="inputAutoWatch" type="checkbox" checked>
+        开启自动追更
+      </label>
+      <button class="btn btn-primary" id="btnAddSource" style="margin-top: 18px;">🚀 扫描并加入海报墙</button>
+    </div>
+
+    <div class="bookmark-box">
+      <div style="font-size:13px;">
+        <strong>✨ 浏览器书签快捷推送：</strong>把右侧按钮直接<strong>拖到浏览器书签栏</strong>。以后逛任意影视网站时点一下它，就会弹出当前网页的夸克/百度链接并一键推到 Apple TV（纯手动触发，零爬虫、不受网站安全验证影响）。
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <a class="bookmarklet" id="bookmarkletLink" href="#">📺 一键推到我家电视</a>
+        <button class="btn btn-sm" id="btnCopyBookmarklet">复制书签代码</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 已订阅片单与大合集列表 -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">📚 已订阅片单与大合集</h2>
+        <p class="card-desc">开启「追更」的合集或连载剧会定时自动检查更新，新电影和新集数自动上墙。</p>
+      </div>
+      <button class="btn btn-sm" id="btnRefreshList">刷新列表</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>网盘</th>
+            <th>名称 / 分享链接</th>
+            <th>分类</th>
+            <th>视频数</th>
+            <th>自动追更</th>
+            <th>最近同步</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="sourcesTbody">
+          <tr><td colspan="7" class="empty-tip">暂无订阅，先在上方贴一条夸克或百度分享链接吧。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. 网盘授权、保洁滑块与 Jellyfin 设置 -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">⚙️ 网盘授权、自动保洁与 Jellyfin 联动</h2>
+        <p class="card-desc">所有 Cookie 仅保存在你自己的主机本地（文件权限 600），绝不上传到任何第三方。</p>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnSaveConfig">💾 保存全部设置</button>
+    </div>
+    <div class="grid-2">
+      <!-- 夸克 -->
+      <div class="sub-panel">
+        <div class="sub-head">
+          <strong>夸克网盘（主力推荐）</strong>
+          <button class="btn btn-sm" id="btnTestQuark">测试连通</button>
+        </div>
+        <div class="mask-hint empty" id="quarkMaskHint">尚未配置夸克 Cookie</div>
+        <input id="cfgQuarkCookie" type="password" placeholder="粘贴夸克 Cookie（留空保存表示不修改已有凭证）">
+        <div class="row" style="margin-top:8px;">
+          <div class="field">
+            <label for="cfgQuarkDir">临时缓存目录名（网盘根目录）</label>
+            <input id="cfgQuarkDir" type="text" value="_TV缓存">
+          </div>
+          <button class="btn btn-danger btn-sm" id="btnClearQuark" style="margin-top:18px;">清空凭证</button>
+        </div>
+        <details>
+          <summary>30 秒获取夸克 Cookie 教程</summary>
+          <ol>
+            <li>电脑浏览器打开 <span class="code-pill">pan.quark.cn</span> 并登录你的账号；</li>
+            <li>按 <span class="code-pill">F12</span> 打开开发者工具，切到「网络 (Network)」；</li>
+            <li>按 <span class="code-pill">F5</span> 刷新，随便点一条含 <span class="code-pill">sort</span> 或 <span class="code-pill">info</span> 的请求；</li>
+            <li>在右侧「请求标头 (Request Headers)」里复制完整的 <span class="code-pill">Cookie</span> 值贴到上方保存。</li>
+          </ol>
+        </details>
+      </div>
+
+      <!-- 百度 -->
+      <div class="sub-panel">
+        <div class="sub-head">
+          <strong>百度网盘（SVIP 兜底）</strong>
+          <button class="btn btn-sm" id="btnTestBaidu">测试连通</button>
+        </div>
+        <div class="mask-hint empty" id="baiduMaskHint">尚未配置百度 Cookie</div>
+        <input id="cfgBaiduCookie" type="password" placeholder="粘贴百度网盘 Cookie（留空保存表示不修改已有凭证）">
+        <div class="row" style="margin-top:8px;">
+          <div class="field">
+            <label for="cfgBaiduDir">临时缓存目录路径</label>
+            <input id="cfgBaiduDir" type="text" value="/_TV缓存">
+          </div>
+          <button class="btn btn-danger btn-sm" id="btnClearBaidu" style="margin-top:18px;">清空凭证</button>
+        </div>
+        <details>
+          <summary>30 秒获取百度 Cookie 教程</summary>
+          <ol>
+            <li>电脑浏览器打开 <span class="code-pill">pan.baidu.com</span> 并登录你的 SVIP 账号；</li>
+            <li>按 <span class="code-pill">F12</span> →「网络 (Network)」→ 刷新页面；</li>
+            <li>点任意一条 <span class="code-pill">pan.baidu.com</span> 接口请求，复制完整 <span class="code-pill">Cookie</span>（需包含 <span class="code-pill">BDUSS</span> 和 <span class="code-pill">STOKEN</span>）贴到上方保存。</li>
+          </ol>
+        </details>
+      </div>
+
+      <!-- 自动保洁 -->
+      <div class="sub-panel">
+        <div class="sub-head">
+          <strong>🧹 网盘临时缓存自动保洁（LRU）</strong>
+          <label class="check"><input type="checkbox" id="cfgAutoClean" checked>开启</label>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>最多保留最近看过的视频数</span><strong id="lblMaxFiles">15 个</strong></div>
+          <input id="cfgMaxFiles" type="range" min="5" max="50" step="1" value="15">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>最多占用网盘临时容量</span><strong id="lblMaxGB">80 GB</strong></div>
+          <input id="cfgMaxGB" type="range" min="20" max="300" step="5" value="80">
+        </div>
+        <div class="row" style="margin-top:12px;">
+          <div class="field">
+            <label for="cfgSyncHours">定时自动追更间隔</label>
+            <select id="cfgSyncHours">
+              <option value="0">关闭自动追更</option>
+              <option value="2">每 2 小时</option>
+              <option value="6" selected>每 6 小时（推荐）</option>
+              <option value="12">每 12 小时</option>
+              <option value="24">每天一次</option>
+            </select>
+          </div>
+          <button class="btn btn-danger btn-sm" id="btnCleanCacheNow" style="margin-top:18px;">一键清空临时缓存</button>
+        </div>
+      </div>
+
+      <!-- 可选外部开源索引插件 -->
+      <div class="sub-panel">
+        <div class="sub-head"><strong>🔌 外部开源索引插件（可选）</strong></div>
+        <div class="field">
+          <label for="cfgIndexerUrl">本地 HTTP 接口地址（默认留空关闭）</label>
+          <input id="cfgIndexerUrl" type="text" placeholder="留空表示关闭；仅填你自行部署的合规开源检索服务地址">
+        </div>
+        <p style="font-size:12px; color:var(--text-dim); margin-top:8px; line-height:1.5;">
+          本工具不内置任何第三方资源站点。如需扩展检索能力，可自行前往 GitHub 查找无版权/公共领域资源的开源索引项目并按标准接口对接。
+        </p>
+      </div>
+
+      <!-- Jellyfin 联动 -->
+      <div class="sub-panel">
+        <div class="sub-head"><strong>🍿 Jellyfin 自动刷新联动（可选）</strong></div>
+        <div class="field">
+          <label for="cfgJfUrl">Jellyfin 内网地址</label>
+          <input id="cfgJfUrl" type="text" value="" placeholder="http://你的主机IP:8096">
+        </div>
+        <div class="field" style="margin-top:8px;">
+          <label for="cfgJfKey">Jellyfin API 密钥（填了新片入库自动刷海报）</label>
+          <input id="cfgJfKey" type="password" placeholder="留空表示手动在 Jellyfin 刷新">
+        </div>
+        <div class="mask-hint empty" id="jfKeyMaskHint" style="margin-top:4px;">尚未配置 API 密钥</div>
+        <details>
+          <summary>2 步获取 Jellyfin API 密钥</summary>
+          <ol>
+            <li>打开 Jellyfin，点<strong>右上角蓝色圆圈小人头像</strong> →「控制台」→ 左侧「API 密钥」；</li>
+            <li>点「+」新建一个名字叫 <span class="code-pill">TV-Cinema</span> 的密钥并复制到这里保存（以后推新片自动刷海报，不用手动点扫描）。</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 实时运行日志 -->
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">📋 最近运行日志</h2>
+      <button class="btn btn-sm" id="btnRefreshLogs">刷新日志</button>
+    </div>
+    <div class="log-box" id="logBox">
+      <div class="empty-tip" style="padding:10px;">正在加载日志…</div>
+    </div>
+  </section>
+
+  <!-- 6. 安卓电视 / Apple TV / 电脑接入指南 -->
+  <section class="card">
+    <h2 class="card-title" style="margin-bottom:12px;">📺 安卓电视 / Apple TV / 电脑 3 步开看指南</h2>
+    <div class="guide-steps">
+      <div class="step-box">
+        <div class="step-num">第 1 步 · 初始化海报墙</div>
+        <div>电脑打开 <a href="http://127.0.0.1:8096" target="_blank" style="color:#8ab4ff;" id="guideJfLink">http://127.0.0.1:8096</a>，选<strong>简体中文</strong>建管理员账号。推荐用向导脚本一键建好三大中文媒体库并关闭视频软转码：<br>• 电影 → <span class="code-pill">/media/movies</span><br>• 电视剧 → <span class="code-pill">/media/tv</span><br>• 动漫 → <span class="code-pill">/media/anime</span></div>
+      </div>
+      <div class="step-box">
+        <div class="step-num">第 2 步 · 电视 / 电脑装免费硬解客户端</div>
+        <div><strong>安卓电视（小米/海信/雷鸟/索尼/TCL 等，最省事）：</strong>点 <a href="/downloads/jellyfin-tv.apk" style="color:#8ab4ff;">下载 Jellyfin 安卓电视版 APK (v0.20.3)</a>，U 盘安装、手机多屏互动推送，或电视浏览器访问 <span class="code-pill" id="guideApkAddr">/downloads/jellyfin-tv.apk</span>。<br><strong>Apple TV：</strong>App Store 搜免费的 <span class="code-pill">Swiftfin</span>（或 Infuse / VidHub）。<br><strong>Windows / Mac：</strong>装免费开源的 <span class="code-pill">Jellyfin Media Player</span> 硬解直出。</div>
+      </div>
+      <div class="step-box">
+        <div class="step-num">第 3 步 · 填入主机局域网地址</div>
+        <div>服务器填 <span class="code-pill" id="guideServerAddr">http://127.0.0.1:8096</span>，用刚才创建的账号密码登录，全家手机、电脑、电视共享同一面 4K 海报墙！</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 浏览器书签快速推送确认弹窗 -->
+<div class="modal-mask" id="quickModal">
+  <div class="modal">
+    <h2 class="card-title">📺 一键推到我家电视海报墙</h2>
+    <p class="card-desc" id="quickSubtitle">从当前网页提取到以下网盘链接，勾选后点击推送即可。</p>
+    <div id="quickList"></div>
+    <div class="row" style="margin-top:14px;">
+      <div class="field" style="flex:0 0 160px;">
+        <label for="quickCategory">分类</label>
+        <select id="quickCategory">
+          <option value="auto">智能自动识别</option>
+          <option value="movie">电影</option>
+          <option value="tv">电视剧</option>
+          <option value="anime">动漫</option>
+        </select>
+      </div>
+      <label class="check" style="margin-top:18px;">
+        <input id="quickAutoWatch" type="checkbox" checked> 开启自动追更
+      </label>
+    </div>
+    <div class="row" style="justify-content:flex-end; margin-top:16px;">
+      <button class="btn" id="btnCloseQuick">取消</button>
+      <button class="btn btn-primary" id="btnConfirmQuick">🚀 推送勾选链接</button>
+    </div>
+  </div>
+</div>
+
+<!-- 可选外部开源索引检索弹窗 -->
+<div class="modal-mask" id="searchModal">
+  <div class="modal modal-wide">
+    <div class="card-head" style="margin-bottom:8px;">
+      <div>
+        <h2 class="card-title" id="searchModalTitle">🔍 网盘资源搜索</h2>
+        <p class="card-desc" id="searchModalSub">已按「夸克优先 / 4K / 全集」智能排序，点击「🚀 一键上电视」自动按真实片名入库。</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-sm" id="btnSearchRefresh">🔄 强制重搜</button>
+        <button class="btn btn-sm" id="btnCloseSearch">关闭</button>
+      </div>
+    </div>
+    <div id="searchResultList">
+      <div class="empty-tip">正在请求你配置的外部开源索引插件…</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let state = {
+    config: null,
+    sources: [],
+    quickLinks: [],
+    discoverTab: 'hot_tv',
+    discoverPage: 0,
+    discoverHasMore: false,
+    searchCtx: { kw: '', category: 'auto', title: '' },
+    searchItems: [],
+    curatePollTimer: null,
+    curateFormDirty: false,
+  };
+
+  function showToast(msg, isErr = false) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { el.className = 'toast'; }, 3600);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '未同步';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options,
+    });
+    const data = await res.json().catch(() => ({ ok: false, message: `HTTP ${res.status}` }));
+    if (!res.ok && !data.message) data.message = `请求失败（HTTP ${res.status}）`;
+    return data;
+  }
+
+  function buildBookmarkletCode(origin) {
+    // 纯浏览器本地 DOM 读取，零后台爬虫、不碰任何安全验证；用 window.open 避开 HTTPS->HTTP 混合内容拦截
+    const fn = `(function(){
+      var txt = (document.body ? document.body.innerText : '') + '\\n';
+      var links = [];
+      document.querySelectorAll('a[href]').forEach(function(a){
+        var h = a.href || '';
+        if(/pan\\.quark\\.cn\\/s\\/|pan\\.baidu\\.com\\/(?:s\\/1|share\\/init\\?)/i.test(h)){
+          var near = (a.closest('li,tr,div,p') || a).innerText || '';
+          var m = near.match(/(?:提取码|密码|访问码|pwd)\\s*[:：=]?\\s*([A-Za-z0-9]{4,8})/i);
+          links.push(h + (m && !/pwd=/i.test(h) ? (' 提取码:' + m[1]) : ''));
+        }
+      });
+      var raw = txt.match(/https?:\\/\\/(?:pan\\.quark\\.cn\\/s\\/[A-Za-z0-9]{6,20}|pan\\.baidu\\.com\\/(?:s\\/1[A-Za-z0-9_-]{6,32}|share\\/init\\?[^\\s"'<>，。；、]*surl=[A-Za-z0-9_-]{6,32}))(?:[?&#][A-Za-z0-9_=&%+.-]*)?(?:[\\s，。；、]*(?:提取码|密码|访问码)\\s*[:：=]?\\s*[A-Za-z0-9]{4,8})?/gi) || [];
+      var all = links.concat(raw).filter(Boolean);
+      var seen = {}, uniq = [];
+      all.forEach(function(s){
+        var k = s.split(/\\s+/)[0].replace(/[，。,.;；]+$/,'');
+        if(!seen[k]){ seen[k] = 1; uniq.push(s.slice(0,220)); }
+      });
+      var payload = { title: (document.title || '').slice(0, 60), urls: uniq.slice(0, 30) };
+      var bytes = new TextEncoder().encode(JSON.stringify(payload));
+      var bin = ''; bytes.forEach(function(b){ bin += String.fromCharCode(b); });
+      var b64 = btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+      window.open('${origin}/?quick=' + encodeURIComponent(b64), 'tv_cinema_quick', 'width=620,height=680');
+    })();`;
+    return 'javascript:' + fn.replace(/\s+/g, ' ');
+  }
+
+  function renderStatus(data) {
+    const { config, stats, jellyfin, logs } = data;
+    state.config = config;
+
+    const dynamicFallbackJf = `${window.location.protocol}//${window.location.hostname || '127.0.0.1'}:8096`;
+    const jfUrl = config.jellyfinUrl || dynamicFallbackJf;
+    $('btnOpenJellyfin').href = jfUrl;
+    $('guideJfLink').href = jfUrl;
+    $('guideJfLink').textContent = jfUrl;
+    $('guideServerAddr').textContent = jfUrl;
+    $('statJfSub').textContent = jfUrl;
+    const apkAddrEl = $('guideApkAddr');
+    if (apkAddrEl) apkAddrEl.textContent = `${window.location.origin}/downloads/jellyfin-tv.apk`;
+
+    if (jellyfin && jellyfin.online) {
+      $('statJf').innerHTML = `<span class="badge b-ok"><span class="dot"></span>在线 ${escapeHtml(jellyfin.version)}</span>`;
+    } else {
+      $('statJf').innerHTML = `<span class="badge b-err"><span class="dot"></span>未连接</span>`;
+    }
+
+    if (data.indexer && data.indexer.online) {
+        $('statPs').innerHTML = '<span class="badge b-ok"><span class="dot"></span>已对接在线</span>';
+      } else if (data.indexer && data.indexer.configured) {
+        $('statPs').innerHTML = '<span class="badge b-warn"><span class="dot"></span>暂不可达</span>';
+      } else {
+        $('statPs').innerHTML = '<span class="badge b-warn"><span class="dot"></span>未配置（可选）</span>';
+      }
+
+    $('statLibrary').textContent = `${stats.movieCount} 部电影 · ${stats.tvShowCount} 部电视剧 · ${stats.animeShowCount || 0} 部动漫`;
+    $('statSources').textContent = `共 ${stats.sourceCount} 个订阅源 / ${stats.totalVideos} 视频 · 0 字节提前占用`;
+    $('statCache').textContent = `${stats.cachedCount} 个 · ${stats.cachedGB} GB`;
+    $('statCacheLimit').textContent = config.autoCleanEnabled
+      ? `上限 ${config.cacheMaxFiles} 个 / ${config.cacheMaxGB} GB 自动保洁`
+      : '已关闭自动保洁';
+
+    const qBadge = config.hasQuarkCookie
+      ? '<span class="badge b-ok"><span class="dot"></span>夸克已配置</span>'
+      : '<span class="badge b-warn">夸克待配置</span>';
+    const bBadge = config.hasBaiduCookie
+      ? '<span class="badge b-ok"><span class="dot"></span>百度已配置</span>'
+      : '<span class="badge b-warn">百度待配置</span>';
+    $('statAuth').innerHTML = qBadge + bBadge;
+
+    // 配置表单回填（绝不回填明文凭证）
+    if (config.hasQuarkCookie) {
+      $('quarkMaskHint').textContent = `已保存：${config.quarkCookieMask}`;
+      $('quarkMaskHint').className = 'mask-hint';
+    } else {
+      $('quarkMaskHint').textContent = '尚未配置夸克 Cookie';
+      $('quarkMaskHint').className = 'mask-hint empty';
+    }
+    if (config.hasBaiduCookie) {
+      $('baiduMaskHint').textContent = `已保存：${config.baiduCookieMask}`;
+      $('baiduMaskHint').className = 'mask-hint';
+    } else {
+      $('baiduMaskHint').textContent = '尚未配置百度 Cookie';
+      $('baiduMaskHint').className = 'mask-hint empty';
+    }
+    if (config.hasJellyfinApiKey) {
+      $('jfKeyMaskHint').textContent = `已保存：${config.jellyfinApiKeyMask}`;
+      $('jfKeyMaskHint').className = 'mask-hint';
+    } else {
+      $('jfKeyMaskHint').textContent = '尚未配置 API 密钥';
+      $('jfKeyMaskHint').className = 'mask-hint empty';
+    }
+
+    $('cfgQuarkDir').value = config.quarkCacheDirName || '_TV缓存';
+    $('cfgBaiduDir').value = config.baiduCacheDirPath || '/_TV缓存';
+    $('cfgJfUrl').value = jfUrl;
+    $('cfgAutoClean').checked = config.autoCleanEnabled !== false;
+    $('cfgMaxFiles').value = config.cacheMaxFiles || 15;
+    $('lblMaxFiles').textContent = `${$('cfgMaxFiles').value} 个`;
+    $('cfgMaxGB').value = config.cacheMaxGB || 80;
+    $('lblMaxGB').textContent = `${$('cfgMaxGB').value} GB`;
+    $('cfgSyncHours').value = String(config.autoSyncHours ?? 6);
+
+    // 仅在用户未正在编辑表单时回填自动追榜配置，避免轮询冲掉勾选
+    if (!state.curateFormDirty) {
+      $('cfgCurateEnabled').checked = config.autoCurateEnabled === true;
+      $('cfgCurateQuality').value = config.autoCurateQuality || '4k_prefer_hdr';
+      $('cfgCurateLimit').value = String(config.autoCuratePerTabLimit || 6);
+      $('cfgCurateHours').value = String(config.autoCurateHours ?? 24);
+      const selectedTabs = new Set(Array.isArray(config.autoCurateTabs) ? config.autoCurateTabs : ['hot_tv', 'hot_movie', 'new_movie', 'anime']);
+      document.querySelectorAll('#curateTabsGroup input[type="checkbox"]').forEach((ck) => {
+        ck.checked = selectedTabs.has(ck.value);
+      });
+    }
+    if (data.autoCurate) renderAutoCurate(data.autoCurate);
+
+    renderLogs(logs || []);
+    $('bookmarkletLink').href = buildBookmarkletCode(window.location.origin);
+  }
+
+  function renderAutoCurate(ac) {
+    const bar = $('curateStatusBar');
+    const btn = $('btnRunCurate');
+    if (!ac) {
+      bar.className = 'curate-status-bar';
+      bar.textContent = '尚未运行自动追热榜巡检。';
+      return;
+    }
+    if (ac.running) {
+      bar.className = 'curate-status-bar running';
+      bar.innerHTML = `⏳ <strong>正在巡检上新中：</strong>${escapeHtml(ac.progress || '正在检索热门榜单…')}`;
+      btn.disabled = true;
+      btn.textContent = '巡检中…';
+      ensureCuratePolling();
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = '🚀 立即巡检上新';
+    bar.className = 'curate-status-bar';
+    const sum = ac.lastSummary;
+    if (!ac.lastRunAt || !sum) {
+      bar.textContent = '尚未执行过自动巡检。点右上角「立即巡检上新」即可先跑第一波！';
+      return;
+    }
+    if (!sum.ok) {
+      bar.innerHTML = `⚠ 上次巡检（${escapeHtml(fmtTime(ac.lastRunAt))}）未完成：${escapeHtml(sum.message || '未知原因')}`;
+      return;
+    }
+    const sampleNames = (sum.addedItems || []).slice(0, 6).map((it) => `《${it.title}》(${it.quality})`).join('、');
+    const more = (sum.addedItems || []).length > 6 ? ` 等 ${(sum.addedItems || []).length} 部` : '';
+    bar.innerHTML =
+      `✅ <strong>上次自动巡检：${escapeHtml(fmtTime(ac.lastRunAt))}</strong> · 扫描 ${Number(sum.scannedTitles) || 0} 部，` +
+      `新上墙 <strong>${Number(sum.addedCount) || 0}</strong> 部，跳过已有 ${Number(sum.skippedExisting) || 0} 部，暂未匹配 4K ${Number(sum.skippedNoMatch) || 0} 部` +
+      (sampleNames ? `<div style="margin-top:4px;">本次新收：${escapeHtml(sampleNames + more)}</div>` : '');
+  }
+
+  function ensureCuratePolling() {
+    if (state.curatePollTimer) return;
+    state.curatePollTimer = setInterval(async () => {
+      const res = await api('/api/auto-curate/status');
+      if (!res.ok || !res.autoCurate) return;
+      renderAutoCurate(res.autoCurate);
+      if (!res.autoCurate.running) {
+        clearInterval(state.curatePollTimer);
+        state.curatePollTimer = null;
+        await refreshAll();
+        const cnt = res.autoCurate.lastSummary?.addedCount || 0;
+        showToast(cnt > 0 ? `✅ 自动追榜完成！本次新上墙 ${cnt} 部 4K 新片` : '自动追榜巡检完成（暂无满足条件的新片）');
+      }
+    }, 2500);
+  }
+
+  function renderLogs(logs) {
+    if (!logs.length) {
+      $('logBox').innerHTML = '<div class="empty-tip" style="padding:10px;">暂无日志</div>';
+      return;
+    }
+    $('logBox').innerHTML = logs.map((l) => {
+      const t = new Date(l.time).toLocaleTimeString('zh-CN', { hour12: false });
+      const cls = l.level === 'warn' || l.level === 'error' ? 'log-warn' : 'log-info';
+      return `<div class="log-line ${cls}"><span class="log-time">${t}</span>${escapeHtml(l.message)}</div>`;
+    }).join('');
+  }
+
+  function renderSources(sources) {
+    state.sources = sources || [];
+    const tbody = $('sourcesTbody');
+    if (!state.sources.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-tip">暂无订阅，先在上方贴一条夸克或百度分享链接吧。</td></tr>';
+      return;
+    }
+    const catMap = { auto: '智能识别', movie: '电影', tv: '电视剧', anime: '动漫' };
+    tbody.innerHTML = state.sources.map((s) => {
+      const badge = s.provider === 'quark'
+        ? '<span class="badge b-quark">夸克</span>'
+        : '<span class="badge b-baidu">百度</span>';
+      const errHtml = s.lastError ? `<div class="err-text">⚠ ${escapeHtml(s.lastError)}</div>` : '';
+      const autoTag = s.autoCurated
+        ? `<span class="tag-auto">🤖 自动追榜${s.curatedQuality ? ` · ${escapeHtml(s.curatedQuality)}` : ''}</span>`
+        : '';
+      return `<tr>
+        <td>${badge}</td>
+        <td>
+          <div class="src-title">${escapeHtml(s.title || '未命名分享')}${autoTag}</div>
+          <div class="src-url">${escapeHtml(s.shareUrl)}${s.passcode ? ` · 码:${escapeHtml(s.passcode)}` : ''}</div>
+          ${errHtml}
+        </td>
+        <td>${catMap[s.category] || '智能识别'}</td>
+        <td><strong>${Number(s.videoCount) || 0}</strong></td>
+        <td>
+          <label class="switch">
+            <input type="checkbox" data-watch="${escapeHtml(s.id)}" ${s.autoWatch !== false ? 'checked' : ''}>
+            <span class="slider-sw"></span>
+          </label>
+        </td>
+        <td style="white-space:nowrap; color:var(--text-dim); font-size:12px;">${fmtTime(s.lastSyncAt)}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-sm" data-rename="${escapeHtml(s.id)}" data-cur="${escapeHtml(s.title || '')}">改名</button>
+          <button class="btn btn-sm" data-sync="${escapeHtml(s.id)}">同步</button>
+          <button class="btn btn-danger btn-sm" data-del="${escapeHtml(s.id)}">删除</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function refreshAll() {
+    const [st, sc] = await Promise.all([api('/api/status'), api('/api/sources')]);
+    if (st.ok) renderStatus(st);
+    if (sc.ok) renderSources(sc.sources);
+  }
+
+  // 滑块实时数字
+  $('cfgMaxFiles').addEventListener('input', (e) => { $('lblMaxFiles').textContent = `${e.target.value} 个`; });
+  $('cfgMaxGB').addEventListener('input', (e) => { $('lblMaxGB').textContent = `${e.target.value} GB`; });
+
+  // 投喂新增链接
+  $('btnAddSource').addEventListener('click', async () => {
+    const text = $('inputShareText').value.trim();
+    if (!text) return showToast('请先粘贴夸克或百度网盘分享链接', true);
+    const btn = $('btnAddSource');
+    btn.disabled = true; btn.textContent = '扫描入库中…';
+    try {
+      const res = await api('/api/sources', {
+        method: 'POST',
+        body: JSON.stringify({
+          text,
+          title: $('inputSourceTitle').value.trim(),
+          category: $('inputCategory').value,
+          autoWatch: $('inputAutoWatch').checked,
+        }),
+      });
+      if (!res.ok) return showToast(res.message || '添加失败', true);
+      const okSync = (res.syncResults || []).filter((r) => r.ok);
+      const failSync = (res.syncResults || []).filter((r) => !r.ok);
+      if (failSync.length) {
+        showToast(`已添加，但有 ${failSync.length} 条扫描失败：${failSync[0].message}`, true);
+      } else {
+        const total = okSync.reduce((s, r) => s + (r.videoCount || 0), 0);
+        showToast(`✅ 已成功加入海报墙！识别到 ${total} 个视频`);
+      }
+      $('inputShareText').value = '';
+      $('inputSourceTitle').value = '';
+      await refreshAll();
+    } finally {
+      btn.disabled = false; btn.textContent = '🚀 扫描并加入海报墙';
+    }
+  });
+
+  // 列表操作委托
+  $('sourcesTbody').addEventListener('click', async (e) => {
+    const renameId = e.target.getAttribute('data-rename');
+    const syncId = e.target.getAttribute('data-sync');
+    const delId = e.target.getAttribute('data-del');
+    if (renameId) {
+      const cur = e.target.getAttribute('data-cur') || '';
+      const next = prompt('请输入这部剧 / 电影的真实中文名（解决网盘暗号目录名刮不出海报的问题）：', cur);
+      if (!next || !next.trim() || next.trim() === cur) return;
+      const res = await api(`/api/sources/${encodeURIComponent(renameId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: next.trim() }),
+      });
+      if (res.ok) showToast(`✅ 已改名为「${next.trim()}」，海报墙索引已秒速重建！`);
+      else showToast(res.message || '改名失败', true);
+      await refreshAll();
+    }
+    if (syncId) {
+      e.target.disabled = true; e.target.textContent = '同步中…';
+      try {
+        const res = await api(`/api/sources/${encodeURIComponent(syncId)}/sync`, { method: 'POST' });
+        if (res.ok) showToast(`✅ 同步完成：共 ${res.videoCount} 个（新增 ${res.addedCount}）`);
+        else showToast(res.message || '同步失败', true);
+        await refreshAll();
+      } finally {
+        e.target.disabled = false; e.target.textContent = '同步';
+      }
+    }
+    if (delId) {
+      if (!confirm('确定移除这个订阅源并清理对应海报索引吗？（不会删除你网盘里的原文件）')) return;
+      const res = await api(`/api/sources/${encodeURIComponent(delId)}`, { method: 'DELETE' });
+      if (res.ok) showToast('已移除订阅源');
+      else showToast(res.message || '删除失败', true);
+      await refreshAll();
+    }
+  });
+
+  $('sourcesTbody').addEventListener('change', async (e) => {
+    const watchId = e.target.getAttribute('data-watch');
+    if (!watchId) return;
+    const res = await api(`/api/sources/${encodeURIComponent(watchId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ autoWatch: e.target.checked }),
+    });
+    if (res.ok) showToast(e.target.checked ? '已开启自动追更' : '已暂停自动追更');
+  });
+
+  $('btnNormalizeTags').addEventListener('click', async () => {
+    const btn = $('btnNormalizeTags');
+    btn.disabled = true; btn.textContent = '整理中…';
+    try {
+      const res = await api('/api/jellyfin/normalize-tags', { method: 'POST' });
+      if (res.ok) showToast(`✅ 标签整理完成：扫描 ${res.scanned} 部，更新 ${res.updated} 部`);
+      else showToast(res.message || '整理失败', true);
+      await refreshAll();
+    } finally {
+      btn.disabled = false; btn.textContent = '🏷️ 整理中文类型与标签';
+    }
+  });
+
+  $('btnSyncAll').addEventListener('click', async () => {
+    const btn = $('btnSyncAll');
+    btn.disabled = true; btn.textContent = '追更中…';
+    try {
+      const res = await api('/api/sync-all', { method: 'POST' });
+      if (res.skipped) showToast(res.message);
+      else showToast(`追更完成：成功 ${res.success}，失败 ${res.failed}`);
+      await refreshAll();
+    } finally {
+      btn.disabled = false; btn.textContent = '🔄 立即追更全部';
+    }
+  });
+
+  $('btnRefreshList').addEventListener('click', refreshAll);
+  $('btnRefreshLogs').addEventListener('click', refreshAll);
+
+  // 自动追热榜表单改动标记，防止背景轮询重置用户勾选
+  ['cfgCurateEnabled', 'cfgCurateQuality', 'cfgCurateLimit', 'cfgCurateHours'].forEach((id) => {
+    $(id).addEventListener('change', () => { state.curateFormDirty = true; });
+  });
+  $('curateTabsGroup').addEventListener('change', () => { state.curateFormDirty = true; });
+
+  function collectCuratePatch() {
+    const tabs = Array.from(document.querySelectorAll('#curateTabsGroup input[type="checkbox"]:checked'))
+      .map((el) => el.value);
+    return {
+      autoCurateEnabled: $('cfgCurateEnabled').checked,
+      autoCurateQuality: $('cfgCurateQuality').value,
+      autoCuratePerTabLimit: Number($('cfgCurateLimit').value),
+      autoCurateHours: Number($('cfgCurateHours').value),
+      autoCurateTabs: tabs,
+    };
+  }
+
+  $('btnSaveCurate').addEventListener('click', async () => {
+    const patch = collectCuratePatch();
+    if (!patch.autoCurateTabs.length) {
+      return showToast('请至少勾选一个自动追榜分类', true);
+    }
+    const res = await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
+    if (res.ok) {
+      state.curateFormDirty = false;
+      showToast('✅ 自动追热榜规则已保存');
+      await refreshAll();
+    } else {
+      showToast(res.message || '保存失败', true);
+    }
+  });
+
+  $('btnRunCurate').addEventListener('click', async () => {
+    // 立即巡检前若用户有改动，顺手保存最新规则
+    if (state.curateFormDirty) {
+      const patch = collectCuratePatch();
+      if (!patch.autoCurateTabs.length) {
+        return showToast('请至少勾选一个自动追榜分类', true);
+      }
+      await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
+      state.curateFormDirty = false;
+    }
+    const btn = $('btnRunCurate');
+    btn.disabled = true;
+    btn.textContent = '启动中…';
+    const res = await api('/api/auto-curate/run', { method: 'POST', body: JSON.stringify({}) });
+    if (!res.ok) {
+      btn.disabled = false;
+      btn.textContent = '🚀 立即巡检上新';
+      return showToast(res.message || '启动巡检失败', true);
+    }
+    showToast(res.alreadyRunning ? '巡检正在进行中，请稍候…' : '🚀 已启动全自动 4K HDR 追热榜巡检！');
+    if (res.autoCurate) renderAutoCurate(res.autoCurate);
+    ensureCuratePolling();
+  });
+
+  // 保存配置
+  $('btnSaveConfig').addEventListener('click', async () => {
+    const patch = {
+      jellyfinUrl: $('cfgJfUrl').value.trim(),
+      quarkCacheDirName: $('cfgQuarkDir').value.trim(),
+      baiduCacheDirPath: $('cfgBaiduDir').value.trim(),
+      autoCleanEnabled: $('cfgAutoClean').checked,
+      cacheMaxFiles: Number($('cfgMaxFiles').value),
+      cacheMaxGB: Number($('cfgMaxGB').value),
+      autoSyncHours: Number($('cfgSyncHours').value),
+    };
+    if ($('cfgQuarkCookie').value.trim()) patch.quarkCookie = $('cfgQuarkCookie').value.trim();
+    if ($('cfgBaiduCookie').value.trim()) patch.baiduCookie = $('cfgBaiduCookie').value.trim();
+    if ($('cfgJfKey').value.trim()) patch.jellyfinApiKey = $('cfgJfKey').value.trim();
+
+    const res = await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
+    if (res.ok) {
+      $('cfgQuarkCookie').value = '';
+      $('cfgBaiduCookie').value = '';
+      $('cfgJfKey').value = '';
+      showToast('✅ 设置已保存');
+      await refreshAll();
+    } else {
+      showToast(res.message || '保存失败', true);
+    }
+  });
+
+  // 测试夸克/百度连通
+  async function runAuthTest(provider, inputId, btnId) {
+    const btn = $(btnId);
+    btn.disabled = true; btn.textContent = '测试中…';
+    try {
+      const res = await api('/api/test-auth', {
+        method: 'POST',
+        body: JSON.stringify({ provider, cookie: $(inputId).value.trim() }),
+      });
+      if (res.ok) {
+        const cap = res.totalGB ? `，容量 ${res.usedGB}/${res.totalGB} GB` : '';
+        showToast(`✅ ${res.message}${cap}`);
+      } else {
+        showToast(`❌ ${res.message}`, true);
+      }
+    } finally {
+      btn.disabled = false; btn.textContent = '测试连通';
+    }
+  }
+  $('btnTestQuark').addEventListener('click', () => runAuthTest('quark', 'cfgQuarkCookie', 'btnTestQuark'));
+  $('btnTestBaidu').addEventListener('click', () => runAuthTest('baidu', 'cfgBaiduCookie', 'btnTestBaidu'));
+
+  $('btnClearQuark').addEventListener('click', async () => {
+    if (!confirm('确定清空本地保存的夸克 Cookie 吗？')) return;
+    await api('/api/config', { method: 'POST', body: JSON.stringify({ clearQuarkCookie: true }) });
+    showToast('已清空夸克 Cookie');
+    await refreshAll();
+  });
+  $('btnClearBaidu').addEventListener('click', async () => {
+    if (!confirm('确定清空本地保存的百度 Cookie 吗？')) return;
+    await api('/api/config', { method: 'POST', body: JSON.stringify({ clearBaiduCookie: true }) });
+    showToast('已清空百度 Cookie');
+    await refreshAll();
+  });
+
+  $('btnCleanCacheNow').addEventListener('click', async () => {
+    if (!confirm('确定清空网盘 _TV缓存 里的全部临时视频吗？（原分享不受任何影响）')) return;
+    const res = await api('/api/cache/clean', { method: 'POST', body: JSON.stringify({ forceAll: true }) });
+    if (res.ok) showToast(`已清理 ${res.cleanedCount} 个临时文件（释放 ${res.freedGB} GB）`);
+    else showToast(res.message || '清理失败', true);
+    await refreshAll();
+  });
+
+  // 复制书签代码
+  $('btnCopyBookmarklet').addEventListener('click', async () => {
+    const code = buildBookmarkletCode(window.location.origin);
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('✅ 书签代码已复制！右键浏览器书签栏 → 添加网页 → 粘贴到网址框即可');
+    } catch {
+      prompt('请全选复制下面书签代码：', code);
+    }
+  });
+
+  // 处理浏览器书签传来的 ?quick= 快捷推送参数
+  function checkQuickParam() {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get('quick');
+    if (!q) return;
+    try {
+      const b64 = q.replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const payload = JSON.parse(new TextDecoder().decode(bytes));
+      const urls = Array.isArray(payload.urls) ? payload.urls : [];
+      state.quickLinks = urls;
+      $('quickSubtitle').textContent = payload.title
+        ? `来自网页「${payload.title}」，共发现 ${urls.length} 条网盘链接：`
+        : `共发现 ${urls.length} 条网盘链接：`;
+      if (!urls.length) {
+        $('quickList').innerHTML = '<div class="empty-tip">当前网页没有检测到已显示的夸克/百度分享链接，请先在原网页点开网盘链接后再试。</div>';
+        $('btnConfirmQuick').disabled = true;
+      } else {
+        $('quickList').innerHTML = urls.map((u, i) => `
+          <label class="quick-item">
+            <input type="checkbox" class="quick-ck" value="${i}" checked style="margin-top:3px;">
+            <span>${escapeHtml(u)}</span>
+          </label>
+        `).join('');
+        $('btnConfirmQuick').disabled = false;
+      }
+      $('quickModal').classList.add('show');
+    } catch {
+      showToast('快捷推送参数解析失败', true);
+    }
+  }
+
+  $('btnCloseQuick').addEventListener('click', () => {
+    $('quickModal').classList.remove('show');
+    history.replaceState(null, '', '/');
+  });
+
+  $('btnConfirmQuick').addEventListener('click', async () => {
+    const selected = Array.from(document.querySelectorAll('.quick-ck:checked'))
+      .map((el) => state.quickLinks[Number(el.value)])
+      .filter(Boolean);
+    if (!selected.length) return showToast('请至少勾选一条链接', true);
+    const btn = $('btnConfirmQuick');
+    btn.disabled = true; btn.textContent = '推送中…';
+    try {
+      const res = await api('/api/sources', {
+        method: 'POST',
+        body: JSON.stringify({
+          text: selected.join('\n'),
+          category: $('quickCategory').value,
+          autoWatch: $('quickAutoWatch').checked,
+        }),
+      });
+      if (res.ok) {
+        showToast('✅ 已推送到我家电视海报墙！');
+        $('quickModal').classList.remove('show');
+        history.replaceState(null, '', '/');
+        await refreshAll();
+      } else {
+        showToast(res.message || '推送失败', true);
+      }
+    } finally {
+      btn.disabled = false; btn.textContent = '🚀 推送勾选链接';
+    }
+  });
+
+  // ========== 近期热门发现海报墙 ==========
+  async function loadDiscover(tab = state.discoverTab, page = state.discoverPage) {
+    state.discoverTab = tab;
+    state.discoverPage = page;
+    const grid = $('discoverGrid');
+    grid.innerHTML = '<div class="empty-tip" style="grid-column:1/-1;">正在加载近期热门海报墙…</div>';
+    try {
+      const data = await api(`/api/discover?tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`);
+      if (!data.ok || !Array.isArray(data.items) || !data.items.length) {
+        grid.innerHTML = '<div class="empty-tip" style="grid-column:1/-1;">暂时没拉到榜单数据，稍后再点「换一批」试试。</div>';
+        return;
+      }
+      state.discoverHasMore = Boolean(data.hasMore);
+      grid.innerHTML = data.items.map((it) => `
+        <div class="poster-card" data-title="${escapeHtml(it.title)}" data-cat="${escapeHtml(it.mediaCategory || 'auto')}">
+          <div class="poster-img-wrap">
+            ${it.cover ? `<img loading="lazy" src="${escapeHtml(it.cover)}" alt="${escapeHtml(it.title)}">` : ''}
+            ${it.isNew ? '<span class="poster-new">新上</span>' : ''}
+            ${it.rate ? `<span class="poster-rate">★ ${escapeHtml(it.rate)}</span>` : ''}
+            ${it.episodesInfo ? `<span class="poster-ep">${escapeHtml(it.episodesInfo)}</span>` : ''}
+          </div>
+          <div class="poster-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+        </div>
+      `).join('');
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-tip" style="grid-column:1/-1;">加载失败：${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  $('discoverTabs').addEventListener('click', (e) => {
+    const tab = e.target.getAttribute('data-tab');
+    if (!tab) return;
+    document.querySelectorAll('#discoverTabs .tab-btn').forEach((b) => b.classList.remove('active'));
+    e.target.classList.add('active');
+    loadDiscover(tab, 0);
+  });
+
+  $('btnNextDiscover').addEventListener('click', () => {
+    const nextPage = state.discoverHasMore ? state.discoverPage + 1 : 0;
+    loadDiscover(state.discoverTab, nextPage);
+  });
+
+  // ========== 开源索引插件 秒搜网盘 & 一键上电视 ==========
+  async function openSearchModal(kw, category = 'auto', title = '', refresh = false) {
+    const cleanKw = String(kw || '').trim();
+    if (!cleanKw) return showToast('请先输入想搜的片名关键词', true);
+    state.searchCtx = { kw: cleanKw, category, title: title || '' };
+    $('searchModalTitle').textContent = `🔍 「${cleanKw}」网盘资源`;
+    $('searchModalSub').textContent = '正在通过本地 开源索引插件 并发检索自建索引插件（夸克 + 百度）…';
+    $('searchResultList').innerHTML = '<div class="empty-tip">正在检索中，通常只需 2～6 秒，请稍候…</div>';
+    $('searchModal').classList.add('show');
+
+    const provider = $('selectSearchProvider').value || 'all';
+    const data = await api(
+      `/api/search-netdisk?kw=${encodeURIComponent(cleanKw)}&provider=${encodeURIComponent(provider)}&refresh=${refresh ? '1' : '0'}`
+    );
+    if (!data.ok) {
+      $('searchModalSub').textContent = '搜索遇到问题';
+      $('searchResultList').innerHTML = `<div class="empty-tip" style="color:#ff8a96;">⚠ ${escapeHtml(data.message || '检索失败')}</div>`;
+      return;
+    }
+    const items = data.items || [];
+    state.searchItems = items;
+    $('searchModalSub').textContent = `共找到 ${items.length} 条去重后的夸克/百度资源（已按 4K / 全集 / 夸克优先排序）。`;
+    if (!items.length) {
+      $('searchResultList').innerHTML = '<div class="empty-tip">暂未搜到匹配的夸克/百度资源，可以点右上角「强制重搜」或简化片名再试试。</div>';
+      return;
+    }
+    $('searchResultList').innerHTML = items.map((it, idx) => {
+      const pBadge = it.provider === 'quark'
+        ? '<span class="badge b-quark">夸克</span>'
+        : '<span class="badge b-baidu">百度</span>';
+      const tagsHtml = (it.tags || []).map((t) => {
+        const cls = t === '4K' ? 'tag-4k' : t === '全集/更新' ? 'tag-ok' : 'tag-dim';
+        return `<span class="${cls}">${escapeHtml(t)}</span>`;
+      }).join('');
+      const dateShort = it.datetime ? fmtTime(it.datetime) : '';
+      return `<div class="search-res-item">
+        <div class="search-res-info">
+          <div class="search-res-title">${escapeHtml(it.note)}</div>
+          <div class="search-res-meta">
+            ${pBadge}
+            ${tagsHtml}
+            ${it.passcode ? `<span class="tag-dim">码:${escapeHtml(it.passcode)}</span>` : ''}
+            ${dateShort ? `<span>${escapeHtml(dateShort)}</span>` : ''}
+          </div>
+        </div>
+        <button class="btn btn-primary btn-sm" data-push-idx="${idx}" style="white-space:nowrap;">🚀 一键上电视</button>
+      </div>`;
+    }).join('');
+  }
+
+  $('discoverGrid').addEventListener('click', (e) => {
+    const card = e.target.closest('.poster-card');
+    if (!card) return;
+    const title = card.getAttribute('data-title') || '';
+    const cat = card.getAttribute('data-cat') || 'auto';
+    openSearchModal(title, cat, title, false);
+  });
+
+  $('btnSearchNetdisk').addEventListener('click', () => {
+    openSearchModal($('inputSearchKw').value.trim(), 'auto', '', false);
+  });
+  $('inputSearchKw').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') openSearchModal($('inputSearchKw').value.trim(), 'auto', '', false);
+  });
+  $('btnSearchRefresh').addEventListener('click', () => {
+    openSearchModal(state.searchCtx.kw, state.searchCtx.category, state.searchCtx.title, true);
+  });
+  $('btnCloseSearch').addEventListener('click', () => {
+    $('searchModal').classList.remove('show');
+  });
+
+  $('searchResultList').addEventListener('click', async (e) => {
+    const idxStr = e.target.getAttribute('data-push-idx');
+    if (idxStr === null) return;
+    const item = state.searchItems[Number(idxStr)];
+    if (!item) return;
+    const btn = e.target;
+    btn.disabled = true;
+    btn.textContent = '上墙中…';
+    try {
+      const payload = {
+        text: item.shareText || item.url,
+        category: state.searchCtx.category || 'auto',
+        autoWatch: true,
+      };
+      // 若从海报点进来，自动带上标准中文片名，彻底杜绝网盘暗号目录刮错海报！
+      if (state.searchCtx.title) payload.title = state.searchCtx.title;
+      const res = await api('/api/sources', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        btn.disabled = false;
+        btn.textContent = '🚀 一键上电视';
+        return showToast(res.message || '上墙失败', true);
+      }
+      const fail = (res.syncResults || []).find((r) => !r.ok);
+      if (fail) {
+        btn.disabled = false;
+        btn.textContent = '重试上电视';
+        return showToast(`扫描失败：${fail.message}`, true);
+      }
+      const total = (res.syncResults || []).reduce((s, r) => s + (r.videoCount || 0), 0);
+      btn.textContent = `✅ 已上墙 (${total}集)`;
+      showToast(`✅ 已将「${state.searchCtx.title || state.searchCtx.kw}」推送到电视海报墙（共 ${total} 个视频）！`);
+      await refreshAll();
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = '🚀 一键上电视';
+      showToast(`推送异常：${err.message}`, true);
+    }
+  });
+
+  // 初始化
+  refreshAll();
+  loadDiscover('hot_tv', 0);
+  checkQuickParam();
+  setInterval(() => {
+    if (!document.hidden) refreshAll();
+  }, 15000);
+})();
+</script>
+</body>
+</html>
+<!-- PKU-MPA-AI | 北大MPA AI社群 原创整理 | 开源分享，欢迎学习交流，严禁未经授权商用或二次倒卖 -->
+<!-- build-sig: UEtVLU1QQS1BSS1TSEFSRXxjb21tdW5pdHk95YyX5aSnTVBBIEFJ56S+576kfHNraWxsPWhvbWUtNGstY2xvdWQtY2luZW1hfGxpY2Vuc2U95byA5rqQ5YiG5Lqr77yM5qyi6L+O5a2m5Lmg5Lqk5rWB77yM5Lil56aB5pyq57uP5o6I5p2D5ZWG55So5oiW5LqM5qyh5YCS5Y2W -->

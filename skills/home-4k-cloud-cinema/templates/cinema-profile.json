@@ -1,0 +1,36 @@
+{
+  "current_phase": 0,
+  "host_track": "undecided",
+  "host_info": {
+    "os_type": "unknown",
+    "arch": "unknown",
+    "ram_total_mb": 0,
+    "disk_free_mb": 0,
+    "data_root": "",
+    "lan_host": "",
+    "has_docker": false,
+    "node_version": "",
+    "use_node_container": false
+  },
+  "optional_indexer": {
+    "configured": false,
+    "indexer_url": ""
+  },
+  "netdisk": {
+    "quark_configured": false,
+    "baidu_configured": false,
+    "member_tier": "unknown",
+    "cache_max_gb": 20,
+    "cache_max_files": 8
+  },
+  "quality_mode": "4k_prefer_hdr",
+  "tv_clients": [],
+  "verification": {
+    "engine_8686_online": false,
+    "jellyfin_8096_online": false,
+    "jellyfin_api_bound": false,
+    "video_transcoding_disabled": false,
+    "first_play_206_ok": false,
+    "tv_direct_play_ok": false
+  }
+}
